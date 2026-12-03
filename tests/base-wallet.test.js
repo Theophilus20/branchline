@@ -1,0 +1,20 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+test("wallet picker detects multiple providers and uses the chosen Base account",async()=>{
+ const bus=new EventTarget(),items=[],stored=new Map(),calls=[];
+ globalThis.window=bus;
+ globalThis.matchMedia=()=>({matches:false,addEventListener(){}});
+ globalThis.localStorage={getItem:()=>null};
+ globalThis.sessionStorage={setItem:(k,v)=>stored.set(k,v),getItem:k=>stored.get(k)};
+ globalThis.document={documentElement:{dataset:{}},body:{appendChild(){}},createElement(tag){return {tag,setAttribute(){},appendChild(el){items.push(el)},close(){},remove(){},showModal(){items.find(x=>x.textContent==="Second").onclick()}}}};
+ globalThis.fetch=async()=>Response.json({projectId:""});
+ function makeWallet(name){return {info:{name,uuid:name,rdns:name},provider:{request:async({method})=>{calls.push([name,method]);return method==='eth_chainId'?'0x2105':['0x1234']},on(){}}}}
+ const wallets=[makeWallet('First'),makeWallet('Second')];
+ bus.addEventListener('eip6963:requestProvider',()=>wallets.forEach(detail=>bus.dispatchEvent(new CustomEvent('eip6963:announceProvider',{detail}))));
+ const {chooseBase,activeBase}=await import('../src/baseProvider.js');
+ assert.equal(await chooseBase(),'0x1234');
+ assert.equal(await activeBase(),wallets[1].provider);
+ assert.deepEqual(calls.map(c=>c[0]),Array(calls.length).fill('Second'));
+ assert.ok(items.find(x=>x.textContent==='WalletConnect').disabled);
+});

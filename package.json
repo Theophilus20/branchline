@@ -1,0 +1,41 @@
+{
+  "name": "branchline",
+  "version": "1.0.0",
+  "description": "A programmable cross-chain treasury studio for Omniston and STON.fi",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build && node scripts/build-worker.mjs",
+    "start": "node server/index.mjs",
+    "check:live": "node scripts/live-check.mjs",
+    "build:vercel": "vite build && node scripts/prepare-vercel.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@ston-fi/omniston-sdk": "^0.8.14",
+    "@ston-fi/omniston-widget-loader": "^0.2.0",
+    "@ston-fi/sdk": "^2.7.0",
+    "@ton/core": "^0.63.1",
+    "@ton/ton": "^16.3.0",
+    "@tonconnect/ui": "^6.2.1",
+    "@walletconnect/ethereum-provider": "^2.26.1",
+    "buffer": "^6.0.3",
+    "https-proxy-agent": "^7.0.6",
+    "lucide-react": "^1.86.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "rxjs": "^7.8.2",
+    "undici": "^8.14.0",
+    "viem": "^2.58.8",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "vite": "^8.4.1"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

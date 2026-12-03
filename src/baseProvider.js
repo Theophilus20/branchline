@@ -1,0 +1,175 @@
+import { translate } from "./preferences.js";
+
+const discovered = new Map();
+let selected, session, connection, accountChange;
+window.addEventListener("eip6963:announceProvider", ({ detail }) => {
+  if (detail?.provider?.request && detail.info?.uuid)
+    discovered.set(detail.info.uuid, {
+      name: detail.info.name,
+      provider: detail.provider,
+      id: detail.info.rdns || detail.info.uuid,
+    });
+});
+window.dispatchEvent(new Event("eip6963:requestProvider"));
+function wallets() {
+  const list = [...discovered.values()];
+  for (const p of window.ethereum?.providers || [window.ethereum]) {
+    if (!p?.request || list.some((w) => w.provider === p)) continue;
+    const name = p.isCoinbaseWallet
+      ? "Coinbase Wallet"
+      : p.isMetaMask
+        ? "MetaMask"
+        : "Browser wallet";
+    list.push({ name, id: name, provider: p });
+  }
+  return list;
+}
+function select(p) {
+  selected?.removeListener?.("accountsChanged", accountChange);
+  selected = p;
+  accountChange = (a) =>
+    window.dispatchEvent(
+      new CustomEvent("branchline:base-account", { detail: a?.[0] || "" }),
+    );
+  p.on?.("accountsChanged", accountChange);
+  return p;
+}
+const pairId = async () => {
+  const r = await fetch("/wallet-config.json");
+  if (!r.ok) return "";
+  return (await r.json()).projectId || "";
+};
+function picker(options, enabled) {
+  return new Promise((resolve, reject) => {
+    const d = document.createElement("dialog");
+    d.className = "prefDialog walletPicker";
+    document.body.appendChild(d);
+    const title = document.createElement("h2");
+    title.textContent = translate("Choose a wallet");
+    d.appendChild(title);
+    d.setAttribute("aria-label", title.textContent);
+    function done(v) {
+      d.close();
+      d.remove();
+      if (v) resolve(v);
+      else reject(Error(translate("Connection cancelled.")));
+    }
+    function button(label, value, disabled = false) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = translate(label);
+      b.disabled = disabled;
+      b.onclick = () => done(value);
+      d.appendChild(b);
+    }
+    options.forEach((w) => button(w.name, w));
+    button("WalletConnect", "pair", !enabled);
+    if (!enabled) {
+      const hint = document.createElement("small");
+      hint.textContent = translate(
+        "WalletConnect pairing is currently unavailable.",
+      );
+      d.appendChild(hint);
+    }
+    if (!options.length) {
+      for (const [label, link] of [
+        [
+          "Open in Coinbase Wallet",
+          "https://go.cb-w.com/dapp?cb_url=" +
+            encodeURIComponent(location.href),
+        ],
+        [
+          "Open in MetaMask",
+          "https://link.metamask.io/dapp/" +
+            location.host +
+            location.pathname +
+            location.search +
+            location.hash,
+        ],
+      ]) {
+        const a = document.createElement("a");
+        a.textContent = translate(label);
+        a.href = link;
+        d.appendChild(a);
+      }
+    }
+    button("Cancel", null);
+    d.oncancel = (e) => {
+      e.preventDefault();
+      done(null);
+    };
+    d.showModal();
+  });
+}
+async function remote(id) {
+  if (!session) {
+    const { EthereumProvider } =
+      await import("@walletconnect/ethereum-provider");
+    session = await EthereumProvider.init({
+      projectId: id,
+      chains: [8453],
+      rpcMap: { 8453: "https://mainnet.base.org" },
+      showQrModal: true,
+      optionalMethods: [
+        "eth_signTypedData_v4",
+        "wallet_switchEthereumChain",
+        "eth_sendTransaction",
+      ],
+      metadata: {
+        name: "Branchline",
+        description: "Branchline on Base and TON",
+        url: location.origin,
+        icons: [location.origin + "/icon.png"],
+      },
+    });
+  }
+  if (!session.connected) {
+    const parent = document.querySelector("dialog[open]");
+    parent?.close();
+    try {
+      await session.connect();
+    } finally {
+      if (parent?.isConnected && !parent.open) parent.showModal();
+    }
+  }
+  return session;
+}
+export async function chooseBase() {
+  if (connection) return connection;
+  connection = (async () => {
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    const id = await pairId().catch(() => ""),
+      choice = await picker(wallets(), Boolean(id));
+    const p = choice === "pair" ? await remote(id) : choice.provider;
+    await p.request({ method: "eth_requestAccounts" });
+    if (Number(await p.request({ method: "eth_chainId" })) !== 8453)
+      await p.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId: "0x2105" }],
+      });
+    if (Number(await p.request({ method: "eth_chainId" })) !== 8453)
+      throw Error("Select Base mainnet in your wallet.");
+    const accounts = await p.request({ method: "eth_accounts" });
+    if (!accounts?.[0]) throw Error("Unlock the wallet and try again.");
+    select(p);
+    sessionStorage.setItem(
+      "base-provider",
+      choice === "pair" ? "walletconnect" : choice.id,
+    );
+    accountChange(accounts);
+    return accounts[0];
+  })();
+  try {
+    return await connection;
+  } finally {
+    connection = null;
+  }
+}
+export async function activeBase() {
+  if (selected) return selected;
+  const saved = sessionStorage.getItem("base-provider"),
+    match = wallets().find((w) => w.id === saved);
+  if (match) return select(match.provider);
+  await chooseBase();
+  return selected;
+}

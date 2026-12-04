@@ -30,6 +30,12 @@ document.addEventListener?.("visibilitychange", () => {
 });
 export const canSignOrders = (provider) =>
   provider?.session?.namespaces?.eip155?.methods?.includes("eth_signTypedData_v4") === true;
+export async function discardRestoredSession(provider, activeProvider) {
+  if (!provider.session || provider === activeProvider) return false;
+  await provider.disconnect();
+  sessionStorage.removeItem("base-provider");
+  return true;
+}
 window.addEventListener("eip6963:announceProvider", ({ detail }) => {
   if (detail?.provider?.request && detail.info?.uuid)
     discovered.set(detail.info.uuid, {
@@ -157,6 +163,8 @@ async function remote(id) {
       },
     });
   }
+  if (await discardRestoredSession(session, selected))
+    throw Error("A previous wallet connection was removed. Tap Connect again to choose your wallet.");
   if (session.session && !canSignOrders(session))
     throw Error("This wallet connection needs updated permissions. Disconnect the Base wallet in Branchline, then connect it again.");
   if (!session.session) {
@@ -172,7 +180,7 @@ async function remote(id) {
 }
 export async function disconnectBase() {
   const provider = selected;
-  if (provider === session && session?.session) {
+  if (session?.session && (provider === session || !provider)) {
     await session.disconnect();
   }
   if (provider) clearBase(provider);

@@ -678,7 +678,142 @@ function Liquidity() {
         )}
         {err && <p className="error">{err}</p>}
       </section>
+      <WithdrawLiquidity />
     </div>
+  );
+}
+function WithdrawLiquidity() {
+  const [owner, O] = useState(""),
+    [percent, P] = useState(100),
+    [position, Position] = useState(null),
+    [checked, Checked] = useState(false),
+    [quote, Quote] = useState(null),
+    [pending, Pending] = useState(null),
+    [hash, Hash] = useState(""),
+    [receipt, Receipt] = useState(null),
+    [busy, Busy] = useState(false),
+    [error, ErrorText] = useState("");
+  useEffect(() => {
+    let mounted = true, unsubscribe;
+    (async () => {
+      const w = await wallet(), t = await w.ton();
+      if (!mounted) return;
+      const update = (account) => {
+        const address = account?.account ? w.formattedTon(account.account.address) : "";
+        O(address);
+        Position(null);
+        Checked(false);
+        Quote(null);
+      };
+      update(t);
+      unsubscribe = t.onStatusChange(update);
+      const saved = await get("draft", "lp-withdraw-active");
+      if (mounted && saved) { Pending(saved); Hash(saved.messageHash || ""); }
+      const last = await get("draft", "lp-withdraw-receipt");
+      if (mounted) Receipt(last || null);
+    })().catch((e) => mounted && ErrorText(e.message));
+    return () => { mounted = false; unsubscribe?.(); };
+  }, []);
+  const job = async (fn) => {
+    if (busy) return;
+    Busy(true);
+    ErrorText("");
+    try { await exclusive(fn); }
+    catch (e) { ErrorText(e?.message || "The request could not be completed."); }
+    finally { Busy(false); }
+  };
+  const refresh = () => job(async () => {
+    const w = await wallet(), t = await w.ton();
+    if (!t.account) { await t.openModal(); return; }
+    const address = w.formattedTon(t.account.address);
+    O(address);
+    const api = await import("./withdrawal.js");
+    const next = await api.readLiquidityPosition(address, percent);
+    Position(next);
+    Checked(true);
+    Quote(null);
+  });
+  return (
+    <section className="panel deskpanel">
+      <div className="overline">YOUR POOL POSITION</div>
+      <h2>Withdraw liquidity</h2>
+      <p>Check LP tokens held by your TON wallet. Withdrawals return both pool assets and require TON for the wallet transaction.</p>
+      {owner && <p>Connected wallet · {owner.slice(0, 7)}…{owner.slice(-5)}</p>}
+      <button className="btn" disabled={busy || !!pending} onClick={refresh}>
+        {owner ? "Refresh my position" : "Connect TON wallet"}
+      </button>
+      {owner && !position && !pending && <p>{checked ? "No LP tokens found for this pool in this wallet." : "Refresh to check this wallet on TON."}</p>}
+      {position && !pending && <>
+        <div className="deskrow"><span>LP tokens held</span><b>{position.lpBalance} base units</b></div>
+        <label>Amount to withdraw
+          <select value={percent} disabled={busy} onChange={(e) => {
+            P(Number(e.target.value)); Quote(null);
+          }}>
+            <option value={25}>25%</option>
+            <option value={50}>50%</option>
+            <option value={100}>100%</option>
+          </select>
+        </label>
+        <button className="btn" disabled={busy} onClick={() => job(async () => {
+          const api = await import("./withdrawal.js");
+          Quote(await api.prepareWithdrawal(owner, percent));
+        })}>Review withdrawal</button>
+      </>}
+      {quote && !pending && <>
+        <div className="deskrow"><span>Withdraw</span><b>{quote.percent}% of LP tokens</b></div>
+        <div className="deskrow"><span>Estimated USD₮ returned</span><b>{display(quote.usdtEstimate)} USD₮</b></div>
+        <div className="deskrow"><span>Estimated TON side returned</span><b>{display(quote.ptonEstimate, 9)} TON</b></div>
+        <div className="deskrow"><span>TON attached to request</span><b>{display(quote.attachedTon, 9)} TON</b></div>
+        <p>Amounts are estimates from current pool reserves. They may change before the transaction settles. The attached TON is not the final network fee.</p>
+        <button className="btn primary" disabled={busy || Date.now() >= quote.expires} onClick={() => job(async () => {
+          const api = await import("./withdrawal.js");
+          const draft = { quote, messageHash: "" };
+          try {
+            const messageHash = await api.sendWithdrawal(quote, async () => {
+              await put("draft", "lp-withdraw-active", draft);
+              Pending(draft);
+            });
+            const next = { quote, messageHash };
+            await put("draft", "lp-withdraw-active", next);
+            Pending(next);
+            Hash(messageHash);
+            Quote(null);
+          } catch (e) {
+            if (/user rejects|user rejected|declined|cancelled/i.test(e.message)) {
+              await put("draft", "lp-withdraw-active", null);
+              Pending(null);
+            }
+            throw e;
+          }
+        })}>Approve withdrawal in wallet</button>
+      </>}
+      {pending && <>
+        <p>Withdrawal request pending. Check its on-chain result before starting another withdrawal.</p>
+        <label>Message or transaction hash
+          <input value={hash} onChange={(e) => Hash(e.target.value.trim())} placeholder="64-character TON hash" />
+        </label>
+        <button className="btn" disabled={busy || !hash} onClick={() => job(async () => {
+          const api = await import("./withdrawal.js");
+          const verified = await api.verifyWithdrawal(pending.quote, hash);
+          await put("draft", "lp-withdraw-receipt", verified);
+          await put("draft", "lp-withdraw-active", null);
+          Receipt(verified);
+          Pending(null);
+          Hash("");
+          Position(await api.readLiquidityPosition(pending.quote.owner));
+          Checked(true);
+        })}>Verify withdrawal</button>
+      </>}
+      {receipt && <p>Last verified withdrawal · {receipt.hash.slice(0, 12)}…</p>}
+      <div className="deskrow">
+        <div>
+          <b>Return assets to Base</b>
+          <p>After your LP withdrawal is confirmed, swap the returned USD₮ on TON for USDC on Base. Review the live quote and Base destination in STON.fi before approving.</p>
+        </div>
+        <a className="btn" href="https://app.ston.fi/" target="_blank" rel="noopener noreferrer">Open STON.fi ↗</a>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
   );
 }
 function Portfolio() {

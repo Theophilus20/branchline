@@ -9,6 +9,7 @@ import {
   split,
   units,
   display,
+  withFundingAmount,
 } from "../src/engine.js";
 import { validatePayload } from "../src/payload.js";
 const fixture = JSON.parse(
@@ -47,6 +48,12 @@ const quote = {
   },
 };
 const plan = compile(sourceFor(defaults));
+test("small funding amount keeps the fee ceiling within the deposit", () => {
+  const small = withFundingAmount(defaults, "0.2");
+  assert.equal(small.fee, "0.2");
+  assert.equal(compile(sourceFor(small)).feeLimitUnits, "200000");
+  assert.equal(withFundingAmount({ ...defaults, fee: "0.05" }, "0.2").fee, "0.05");
+});
 test("program round-trips and dependencies precede consumers", () => {
   assert.deepEqual(plan.program, defaults);
   const seen = new Set();

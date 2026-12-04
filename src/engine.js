@@ -174,7 +174,7 @@ export function checkQuote(q, plan, now = Date.now()) {
     q.quoteTimestamp * 1000 > now + 15000 ||
     d.value.tradeStartDeadline * 1000 <= now + 3000
   )
-    throw Error("Quote expired. Run a fresh simulation.");
+    throw Error("Quote expired. Select Refresh quote to continue.");
   if (
     BigInt(q.protocolFeeUnits || 0) + BigInt(q.integratorFeeUnits || 0) >
     BigInt(plan.feeLimitUnits)

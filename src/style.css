@@ -962,8 +962,10 @@ dialog {
   border: 1px solid var(--line);
   border-radius: 13px;
   color: light-dark(#242427,#c9c9ce);
+  background: light-dark(#ffffff,#141415);
   box-shadow: 0 25px 100px light-dark(#17171a40,#d3d4d940);
   max-height: 90dvh;
+  overflow: hidden;
 }
 dialog::backdrop {
   background: light-dark(#1d1d206b,#cecfd46b);
@@ -984,12 +986,20 @@ dialog[open] {
 }
 .modal-inner {
   padding: 23px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .modal-inner > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 19px;
+  position: sticky;
+  top: -23px;
+  z-index: 2;
+  padding: 16px 0;
+  background: light-dark(#ffffff,#141415);
 }
 .modal-inner h2 {
   font-size: 22px;
@@ -1415,6 +1425,7 @@ input {
   .modal-inner {
     padding: 17px;
   }
+  .modal-inner > header { top: -17px; }
   .modal-inner h2 {
     font-size: 20px;
   }

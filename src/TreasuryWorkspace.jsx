@@ -83,6 +83,13 @@ export default function TreasuryWorkspace() {
     [base, Base] = useState(""),
     [ton, Ton] = useState(""),
     [evidenceHash, H] = useState("");
+  const [now, Now] = useState(Date.now());
+  useEffect(() => {
+    if (modal !== "run") return;
+    Now(Date.now());
+    const timer = setInterval(() => Now(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, [modal]);
   const active = useRef(false);
   const load = async () => Runs((await listRuns()).filter((r) => !r.kind));
   useEffect(() => {
@@ -311,9 +318,12 @@ export default function TreasuryWorkspace() {
     H("");
     open("run");
   };
+  const quoteExpired = !!run &&
+    (run.sim.quote.quoteTimestamp * 1000 < now - 90000 ||
+      run.sim.quote.settlementData.value.tradeStartDeadline * 1000 <= now + 3000);
   const button = (action, label, pri = false) => (
     <button
-      disabled={!!busy}
+      disabled={!!busy || (quoteExpired && ["prepare", "approve", "sign"].includes(action))}
       className={"btn " + (pri ? "primary" : "")}
       onClick={() => proceed(action)}
     >
@@ -459,6 +469,8 @@ export default function TreasuryWorkspace() {
                 {run.base && <Row name="Funding wallet">{short(run.base)}</Row>}
                 {run.ton && <Row name="Receiving wallet">{short(run.ton)}</Row>}
               </div>
+              {quoteExpired && ["Simulated", "Allowance needed", "Allowance pending", "Ready to sign"].includes(run.phase) &&
+                <p className="callout" role="status">This quote has expired. Refresh it before continuing.</p>}
               {run.phase === "Simulated" && (
                 <>
                   <p className="desc">

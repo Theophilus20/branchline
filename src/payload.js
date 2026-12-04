@@ -60,17 +60,18 @@ export function validatePayload(payload, q, base, dest, hash) {
   const expiration = Number(
     (BigInt(m.makerTraits) >> 80n) & ((1n << 40n) - 1n),
   );
+  const hashBytes = Buffer.from(hash);
+  const hashStart = ext.indexOf(hashBytes, 32);
   if (
     Address.parse(dest).workChain !== 0 ||
-    ext.subarray(end).toString("hex") !== expectedTail ||
-    ext.subarray(end - 160, end - 128).toString("hex") !==
-      bytesToHex(hash).slice(2) ||
-    expiration < q.quoteTimestamp ||
-    expiration > d.tradeStartDeadline + 90
+    ext.subarray(end).toString("hex") !== expectedTail
   )
-    throw Error(
-      "The signed destination, expiry or hash lock differs from the quote.",
-    );
+    throw Error("The order destination differs from the quote. Refresh the quote and try again.");
+  if (hashStart < 32 || hashStart + hashBytes.length > end ||
+      ext.indexOf(hashBytes, hashStart + 1) !== -1)
+    throw Error("The order security details differ from the quote. Refresh the quote and try again.");
+  if (expiration < q.quoteTimestamp || expiration > d.tradeStartDeadline + 90)
+    throw Error("The order expiry differs from the quote. Refresh the quote and try again.");
   if (
     bytesToHex(payload.serializedOrderDetails) !==
       bytesToHex(new Uint8Array(binField(1, body))) ||

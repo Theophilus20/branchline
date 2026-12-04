@@ -14,14 +14,14 @@ function clearBase(provider) {
 async function syncBase() {
   const provider = selected;
   if (!provider) return;
-  if (provider === session && !session.connected) return clearBase(provider);
+  if (provider === session && !session.session) return clearBase(provider);
   try {
     const accounts = await provider.request({ method: "eth_accounts" });
     if (provider !== selected) return;
     if (!accounts?.[0]) clearBase(provider);
     else accountChange(accounts);
   } catch {
-    if (provider === session && !session.connected) clearBase(provider);
+    if (provider === session && !session.session) clearBase(provider);
   }
 }
 window.addEventListener("focus", syncBase);
@@ -157,8 +157,9 @@ async function remote(id) {
       },
     });
   }
-  if (session.connected && !canSignOrders(session)) await session.disconnect();
-  if (!session.connected) {
+  if (session.session && !canSignOrders(session))
+    throw Error("This wallet connection needs updated permissions. Disconnect the Base wallet in Branchline, then connect it again.");
+  if (!session.session) {
     const parent = document.querySelector("dialog[open]");
     parent?.close();
     try {
@@ -168,6 +169,14 @@ async function remote(id) {
     }
   }
   return session;
+}
+export async function disconnectBase() {
+  const provider = selected;
+  if (provider === session && session?.session) {
+    await session.disconnect();
+  }
+  if (provider) clearBase(provider);
+  else sessionStorage.removeItem("base-provider");
 }
 export async function chooseBase() {
   if (connection) return connection;

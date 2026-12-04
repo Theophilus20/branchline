@@ -347,11 +347,13 @@ export default function TreasuryWorkspace() {
       <button
         className="wallet-row"
         disabled={!!busy}
-        onClick={() =>
-          task("Connecting Base wallet", async () =>
-            Base(await (await engineWallet()).connectBase()),
-          )
-        }
+        onClick={() => task(base ? "Disconnecting Base wallet" : "Connecting Base wallet", async () => {
+          const wallet = await engineWallet();
+          if (base) {
+            await wallet.disconnectBase();
+            Base("");
+          } else Base(await wallet.connectBase());
+        })}
       >
         <span className="networkicon base">
           <i />
@@ -360,7 +362,7 @@ export default function TreasuryWorkspace() {
           <b>Base wallet</b>
           <small>{base ? short(base) : "Funding account · USDC"}</small>
         </span>
-        <strong>{base ? "Reconnect" : "Connect"}</strong>
+        <strong>{base ? "Disconnect" : "Connect"}</strong>
       </button>
       <button
         className="wallet-row"
@@ -496,7 +498,7 @@ export default function TreasuryWorkspace() {
                     Figures are live estimates. Network gas is separate. Review
                     both wallet accounts before authorizing an order.
                   </p>
-                  {(!base || !ton) && walletButtons}
+                  {(!base || !ton || /Reconnect your Base wallet|cannot sign the swap order|updated permissions/.test(err)) && walletButtons}
                   <div className="actions">
                     {button("refresh", "Refresh quote")}
                     {button("prepare", "Review execution", true)}
@@ -516,15 +518,11 @@ export default function TreasuryWorkspace() {
                     {button("refresh", "Refresh quote")}
                     {button("sign", "Sign swap order", true)}
                   </div>
-                  {/Reconnect your Base wallet|cannot sign the swap order/.test(err) &&
-                    <button className="btn" disabled={!!busy} onClick={() =>
-                      task("Reconnecting Base wallet", async () => {
-                        const address = await (await engineWallet()).connectBase();
-                        if (address.toLowerCase() !== run.base.toLowerCase())
-                          throw Error("Reconnect the original Base wallet for this allocation.");
-                        Base(address);
-                      })
-                    }>Reconnect Base wallet</button>}
+                  {/Reconnect your Base wallet|cannot sign the swap order|updated permissions/.test(err) &&
+                    <>
+                      <p className="desc">Disconnect the Base wallet, then connect the original wallet again.</p>
+                      {walletButtons}
+                    </>}
                 </>
               )}
               {run.phase === "Allowance needed" && (

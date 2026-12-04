@@ -35,7 +35,7 @@ export async function ton() {
   }
   return tonUI;
 }
-export {chooseBase as connectBase} from "./baseProvider.js";
+export {chooseBase as connectBase, disconnectBase} from "./baseProvider.js";
 import {activeBase, requireOrderSigning} from "./baseProvider.js";
 const addr = (chain, value) => ({ chain: { $case: chain, value } });
 const eq = (a, b) =>

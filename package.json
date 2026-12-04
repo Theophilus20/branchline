@@ -1,7 +1,7 @@
 {
   "name": "branchline",
   "version": "1.0.0",
-  "description": "A programmable cross-chain treasury studio for Omniston and STON.fi",
+  "description": "Payments, liquidity, wallet research, and treasury planning on TON",
   "scripts": {
     "test": "node --test tests/*.test.js",
     "dev": "vite --host 0.0.0.0",

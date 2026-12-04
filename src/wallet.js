@@ -36,7 +36,7 @@ export async function ton() {
   return tonUI;
 }
 export {chooseBase as connectBase} from "./baseProvider.js";
-import {activeBase} from "./baseProvider.js";
+import {activeBase, requireOrderSigning} from "./baseProvider.js";
 const addr = (chain, value) => ({ chain: { $case: chain, value } });
 const eq = (a, b) =>
   typeof a === "string" &&
@@ -133,6 +133,7 @@ export async function approve(r) {
 }
 export async function sign(r) {
   const p = await identities(r);
+  requireOrderSigning(p);
   alive(r);
   const q = checkQuote(r.sim.quote, r.plan);
   if (
@@ -174,10 +175,17 @@ export async function sign(r) {
     throw Error(
       "Order expiry exceeds the workflow deadline. Refresh the plan with a longer deadline.",
     );
-  const sig = await p.request({
-    method: "eth_signTypedData_v4",
-    params: [r.base, JSON.stringify(typed)],
-  });
+  let sig;
+  try {
+    sig = await p.request({
+      method: "eth_signTypedData_v4",
+      params: [r.base, JSON.stringify(typed)],
+    });
+  } catch (e) {
+    if (/request filter settings|method not supported|unsupported method|unauthorized method/i.test(e?.message || ""))
+      throw Error("This Base wallet connection cannot sign the swap order. Reconnect your Base wallet and try again.");
+    throw e;
+  }
   if (!eq(await recoverTypedDataAddress({ ...typed, signature: sig }), r.base))
     throw Error("Signature did not match the approved wallet.");
   checkQuote(q, r.plan);

@@ -8,6 +8,7 @@ import { ChevronRight, Download, History, LoaderCircle, X } from "lucide-react";
 import { sourceFor, display, ASSETS, digest } from "./engine";
 import { get, listRuns, saveEvent, exclusive } from "./store";
 import { priceRun } from "./runtime";
+import { translate } from "./preferences.js";
 
 const engineWallet = () => import("./wallet");
 const short = (x) => (x ? x.slice(0, 6) + "…" + x.slice(-5) : "");
@@ -417,12 +418,12 @@ export default function TreasuryWorkspace() {
           {busy && (
             <div className="loading">
               <LoaderCircle />
-              {busy}…
+              {translate(busy)}…
             </div>
           )}
           {err && (
             <p className="error" role="alert">
-              {err}
+              {translate(err)}
             </p>
           )}
           {run && (
@@ -497,6 +498,15 @@ export default function TreasuryWorkspace() {
                     {button("refresh", "Refresh quote")}
                     {button("sign", "Sign swap order", true)}
                   </div>
+                  {/Reconnect your Base wallet|cannot sign the swap order/.test(err) &&
+                    <button className="btn" disabled={!!busy} onClick={() =>
+                      task("Reconnecting Base wallet", async () => {
+                        const address = await (await engineWallet()).connectBase();
+                        if (address.toLowerCase() !== run.base.toLowerCase())
+                          throw Error("Reconnect the original Base wallet for this allocation.");
+                        Base(address);
+                      })
+                    }>Reconnect Base wallet</button>}
                 </>
               )}
               {run.phase === "Allowance needed" && (

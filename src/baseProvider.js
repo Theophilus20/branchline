@@ -2,6 +2,8 @@ import { translate } from "./preferences.js";
 
 const discovered = new Map();
 let selected, session, connection, accountChange;
+export const canSignOrders = (provider) =>
+  provider?.session?.namespaces?.eip155?.methods?.includes("eth_signTypedData_v4") === true;
 window.addEventListener("eip6963:announceProvider", ({ detail }) => {
   if (detail?.provider?.request && detail.info?.uuid)
     discovered.set(detail.info.uuid, {
@@ -108,12 +110,11 @@ async function remote(id) {
     session = await EthereumProvider.init({
       projectId: id,
       chains: [8453],
+      methods: ["eth_sendTransaction", "personal_sign", "eth_signTypedData_v4"],
       rpcMap: { 8453: "https://mainnet.base.org" },
       showQrModal: true,
       optionalMethods: [
-        "eth_signTypedData_v4",
         "wallet_switchEthereumChain",
-        "eth_sendTransaction",
       ],
       metadata: {
         name: "Branchline",
@@ -123,6 +124,7 @@ async function remote(id) {
       },
     });
   }
+  if (session.connected && !canSignOrders(session)) await session.disconnect();
   if (!session.connected) {
     const parent = document.querySelector("dialog[open]");
     parent?.close();
@@ -172,4 +174,8 @@ export async function activeBase() {
   if (match) return select(match.provider);
   await chooseBase();
   return selected;
+}
+export function requireOrderSigning(provider) {
+  if (provider === session && !canSignOrders(session))
+    throw Error("Reconnect your Base wallet to approve order signing for Branchline.");
 }

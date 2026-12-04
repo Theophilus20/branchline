@@ -1,129 +1,70 @@
-# Branchline payments and liquidity
+# Branchline
 
-The public workspace serves merchants, payers, traders, liquidity providers and treasury operators. Payment links encode an amount, reference, asset and TON recipient. TON and USD₮ payments include a content-bound memo. Checkout aggregates matching confirmed history, including partial payments. Browser-local lists contain the links a seller created on that device.
+Branchline brings payment requests, TON trading, STON.fi liquidity, wallet research, and treasury planning into one workspace. It supports TON wallet payments and Base USDC settlement into TON USD₮ through Omniston. Sellers can share a payment link and verify matching on-chain receipts, including partial payments.
 
-For USD₮ invoices, the Base checkout requests an exact-output Omniston quote. The payer reviews the input price, authorizes the exact USDC allowance and signs the order. The completed order yields a receipt link for the seller. Its proof binds the order hash lock to this specific invoice. The seller verifies the filled order and the recipient jetton credit independently. The receipt link must reach the seller for cross-chain reconciliation. The browser must remain available for hash-lock disclosure. Payment links are bearer links; confirm the recipient with the seller.
+The public application is available at https://branchline-studio.supportivehazelnut.chatgpt.site.
 
-The Swap tab embeds STON.fi’s official Omniston widget for supported TON assets. Liquidity reads live pool data and builds single-sided TON/USD₮ deposits with the STON.fi v2.2 SDK. Portfolio reads public TON balances, while Treasury opens the cross-chain workflow editor.
+## Product
 
-# Branchline Studio
+| Workspace | What it does |
+| --- | --- |
+| Payments | Create TON or USD₮ requests, share checkout links, and reconcile confirmed receipts. Base payers can settle USD₮ requests through an Omniston quote. |
+| Swap | Use the official STON.fi Omniston widget to trade supported TON assets. |
+| Liquidity | Explore live pools and prepare STON.fi liquidity deposits. |
+| Portfolio | Inspect public balances of a TON wallet. |
+| Treasury | Plan a Base USDC allocation between TON/USD₮ liquidity and a TON wallet reserve. Wallet approvals remain explicit. |
+| Research | Examine pool activity, token contract data, holder concentration, and STON.fi registry evidence. Risk findings appear before source coverage. |
+| Docs and Support | Read product guides, ask an AI assistant when configured, or send a support request by email. |
 
-Branchline compiles a treasury policy into a bounded graph, requests a live Omniston order for Base USDC → TON USD₮, and estimates a single-sided deposit into the STON.fi v2.2 TON/USD₮ pool. Users inspect the route visually or edit the source program. A signed cross-chain order and the subsequent liquidity deposit are separate wallet actions.
+Research checks public sources. Its source count measures available evidence and is not an investment rating. AI responses require the owner's model configuration.
 
-## Run
+## Run locally
 
-Use Node 24 and npm. From the project directory:
+Requires Node.js 24 or newer and npm.
 
 ```sh
 npm ci
 npm test
-npm run build
-npm start
+npm run dev
 ```
 
-Open http://localhost:3000. The Node service uses SQLite in ./runtime with WAL journaling. Set BRANCHLINE_DATA to a persistent volume. To deploy behind an HTTPS reverse proxy, set BRANCHLINE_ORIGIN to the public HTTPS origin and BRANCHLINE_HTTPS=1 for secure session cookies. Set HOST and PORT for the desired binding. Serve the manifest and /icon.png without authentication for TON Connect wallets. The self-hosted server generates manifest metadata from BRANCHLINE_ORIGIN. BRANCHLINE_ORIGIN must identify this application.
+Open the local URL printed by Vite. To check the Vercel build locally, run `npm run build:vercel`. `npm run build` packages the application for its existing Sites deployment. The optional Node backend starts with `npm run build` followed by `npm start` and stores its SQLite data under `runtime/` by default.
 
-The static Sites build also runs independently. The hosted studio uses IndexedDB and browser Web Locks. Funding authorization is restricted to a standard Base EOA and a mainnet TON wallet. Private Sites can prevent external wallets from fetching the TON Connect manifest. Deploy the bundled project to your own public HTTPS origin for wallet testing, or configure VITE_TON_MANIFEST_URL at build time to point at the public manifest for your deployment.
+## Deploy to Vercel
 
-## Execution and recovery
+Import this repository into Vercel with the repository root as the project root. The included `vercel.json` selects the Vite build, serves the application routes, and provides functions for AI, support email, and the TON Connect manifest. Use Node.js 24. After deployment, open Payments, Research, Docs, Support, Privacy Policy, and Terms & Conditions on the production domain.
 
-- The constrained language has six operations. Canonical asset IDs bind tokens to chains. BigInt arithmetic preserves base units and the reserve receives the rounding remainder.
-- The quote client uses the official v1beta8 streaming JSON-RPC endpoint. It accepts an eligible quote even when a resolver update arrives before an acknowledgement. Omniston SDK 0.8.14 builds and registers the EIP-712 order. STON.fi REST prices the v2.2 deposit. The DEX SDK builds the TON message.
-- The compiler checks spending, allocation, slippage, the quoted protocol-fee cap and the workflow deadline. Network gas is separate. The execution view shows the deposit message value before wallet approval.
-- Before signing, the client checks the chain, spender, maker, asset, amount, EIP-712 schema, expiry, the TON recipient and hash lock in the committed extension, the serialized order details and the salt commitment. The protocol paths are pinned to the reviewed Base and TON contracts.
-- After a user signs, the local journal saves the signed order and hash-lock material before registration. Re-registration reuses the same signed bytes and quote ID. Neither the receipt nor the observation service receives the preimage or signed payload.
-- After both HTLC positions reach a completion-ready phase, the browser discloses the stored secret. Keep the execution open during this stage. Browser data loss can interrupt this flow. On-chain rollback is protocol-dependent. There is no automatic refund button.
-- Independent TON trace inspection binds USD₮ credit to the intended wallet and jetton master. Only verified output funds the LP step. The app checks for pending LP-account balances and asks for a fresh wallet authorization. A rejected deposit preserves the verified swap. An uncertain broadcast stays pending for reconciliation.
-- The optional Node service compiles and prices submitted programs independently. Session-owned plans, checkpoints and append-only events survive process restarts. A background observer monitors existing quote IDs and checks TON settlement independently. Secrets and signatures stay with the browser. The observer cannot sign, release private hash-lock material or resume pending wallet approvals without the client.
-- Activity reopens the original run. The JSON receipt includes estimate fields, independent evidence, run events and a SHA-256 digest of the serialized payload. A digest detects changes relative to a trusted copy. On-chain transaction references are the independently checkable evidence.
-
-## API
-
-POST /v1/programs/compile accepts a source string. POST /v1/plans/simulate accepts source and a client-generated UUID id. An identical completed request returns the saved quote. Refreshing pricing creates a new plan ID. POST /v1/executions/{id}/observe binds the plan to its quote ID and wallets. GET /v1/executions/{id} and /events read the owner's observer state and event history. Browser write requests require a same-origin JSON request. The service's HTTP-only session cookie identifies the workspace. These endpoints ship with the Node service.
-
-## Verification and grant milestones
-
-Run npm test for deterministic compiler and numeric checks, altered-order rejection, session ownership, and database checkpoint recovery across a server restart. Run npm run check:live for live RFQ, live LP simulation, unsigned order validation and independent historical-credit verification. The live check is read-only and requires internet access.
-
-The grant-review build exercises one concrete cross-chain strategy. A fresh controlled-value swap, hash-lock disclosure, LP mint, post-swap failure injection and recovery with user-owned wallets are outstanding acceptance tests. The project has not undergone an independent security audit. The deployment does not claim a STON.fi partnership or grant award.
-
-## Protocol references
-
-- https://docs.ston.fi/developer-section/omniston/sdk/nodejs
-- https://docs.ston.fi/developer-section/omniston/sdk/evm
-- https://docs.ston.fi/developer-section/dex/sdk/provide-liquidity
-- https://github.com/ston-fi/omniston-sdk
-- https://github.com/ston-fi/sdk
-- https://tonapi.io/
-
-## Contact and community destinations
-
-Set public X, Instagram and Telegram URLs in `public/contact.json`. Set `RESEND_API_KEY`, `SUPPORT_FROM_EMAIL`, and `SUPPORT_TEAM_EMAIL` in the deployment environment for support delivery. Visitors receive an email acknowledgment, then the team receives the request with the visitor as Reply-To. The form reports a delivery failure when mail is unavailable.
-
-## Handbook, support and token research
-
-The public entry points are /docs/, /support/ and /research/. The handbook supplies the support assistant’s grounding. The research workspace queries GeckoTerminal for active and new TON pools, TonAPI for jetton data and STON.fi for its own pool registry. Individual data sources can be delayed, incomplete or unavailable. Pool age refers to the pool rather than its base token.
-
-Configure OPENROUTER_API_KEY as a secret in the Site’s hosted environment settings. Set OPENROUTER_MODEL to the exact OpenRouter chat model identifier you choose. The same names work as environment variables in the self-hosted Node service. Set a spending limit on the owner key for public use. Visitors never receive that key. Support sends the question, recent turns and matching handbook excerpts. Research sends selected public evidence when a visitor requests an AI brief. Answers stream through the server. Without model configuration, the site provides local article matches and source reports.
-
-The Sites build includes a standalone ESM Worker that serves the Vite assets and the `/api/assistant` and `/api/support` endpoints. npm run dev serves the Vite frontend. Use npm run build followed by npm start for the self-hosted backend.
-
-## Workspace preferences and Base wallets
-
-Settings stores the visitor’s theme, language and automatic research-summary preference locally. Translated interface copy ships with the site. Public market data, wallet screens and third-party content can retain their original language. Automatic summaries run once per selected investigation after evidence arrives; a configured server-side AI model is required for generated text.
-
-Base checkout and Treasury discover browser wallets through EIP-6963 and support legacy injected wallets. For WalletConnect mobile pairing, put the public Reown project ID in public/wallet-config.json and allow the production origin in Reown. Visitors choose a detected wallet or mobile connection. The original wallet and Base chain are checked again before execution.
-
-## Deploy from GitHub to Vercel
-
-Push this source tree to your GitHub repository and import it in Vercel using
-the included Vite configuration. Use Node.js 24. The configuration builds the
-static workspace, serves the support and AI endpoints through Vercel Functions,
-and generates the TON Connect manifest for the deployment origin. Optionally
-set `BRANCHLINE_ORIGIN` to the canonical HTTPS origin for that environment.
-
-Set these server-side environment variables on Vercel or Sites:
+Add server environment variables in Vercel project settings. Keep secret values out of Git history.
 
 | Variable | Purpose |
 | --- | --- |
-| `RESEND_API_KEY` | Resend API key with sending access |
-| `SUPPORT_FROM_EMAIL` | Sender on your verified Resend domain |
-| `SUPPORT_TEAM_EMAIL` | Monitored inbox for incoming requests |
-| `OPENROUTER_API_KEY` | Optional key for AI support and research summaries |
-| `OPENROUTER_MODEL` | Optional model identifier for the same features |
+| `OPENROUTER_API_KEY` | Enables AI Support and Research. Set this as a server secret. |
+| `OPENROUTER_MODEL` | Exact OpenRouter chat model identifier selected by the owner. |
+| `RESEND_API_KEY` | Enables support email delivery. Set this as a server secret. |
+| `SUPPORT_FROM_EMAIL` | Sender address on a verified Resend domain. |
+| `SUPPORT_TEAM_EMAIL` | Monitored address that receives support requests. |
+| `BRANCHLINE_ORIGIN` | Optional canonical HTTPS origin for manifest generation. |
 
-Support sends a fixed acknowledgment to the visitor first, then emails their
-request to the support team with the visitor as Reply-To. Confirm both messages
-on the deployed domain before opening support to visitors. Add your Vercel
-production origin to Reown if using the optional WalletConnect project ID in
-`public/wallet-config.json`. Review the privacy and terms pages against your
-operating entity and retention practices before launch.
+Support sends an acknowledgment to the visitor's email, then sends the request to the team with the visitor as Reply-To. Confirm both emails on the deployed domain. AI and support email depend on their respective environment variables. Set usage limits for the owner-managed API keys.
 
-### Before your first GitHub push
+For Base WalletConnect QR pairing, enter the public Reown project ID in `public/wallet-config.json` and allow the production domain in Reown. The project ID is public configuration. TON Connect also needs the production manifest and icon to be publicly reachable.
 
-Keep secret keys in hosting environment variables. Commit the source, lockfile,
-and Vercel configuration. Check the staged files for secrets, especially if
-you previously stored a key in a tracked file. The repository ignores local
-environment files, Vercel local metadata, build outputs, and dependencies.
-Public social URLs in `public/contact.json` and the optional Reown project ID
-in `public/wallet-config.json` can be committed.
+Set official X, Instagram, and Telegram links in `public/contact.json`. Review the Privacy Policy and Terms & Conditions against your operating entity, retention practices, and jurisdiction before using them as final legal notices.
 
-In Vercel, open your project settings and set the two OpenRouter variables for
-Production. Copy the exact model ID from the model page in OpenRouter, then
-redeploy and check an AI answer in Support and Research.
+## How it works
 
-## Create the GitHub repository
+Branchline uses React and Vite for the interface. The treasury flow uses the Omniston SDK for Base-to-TON quotes and the STON.fi SDK for liquidity messages. TON Connect handles TON wallets. Browser wallet discovery and WalletConnect handle Base wallets. Research reads GeckoTerminal, TonAPI, and STON.fi. The optional Node service uses SQLite for persisted workflow records. Payment links and some user preferences are stored in the visitor's browser.
 
-Use repository name `branchline` and description “Payments, token research and liquidity tools for TON and STON.fi.” Choose Public if you want the grant reviewers to inspect the source. On GitHub’s creation form leave **Add README** off, **.gitignore** as None and **License** as None. This checkout already contains a README and .gitignore. Keep SHA-1 unless you have a specific migration plan. No license means public viewing does not grant reuse rights.
+Wallet transactions require review and approval in the user's wallet. Quotes can expire or change. Browser data loss during a cross-chain operation can interrupt recovery. A controlled-value end-to-end swap, liquidity mint, and recovery exercise with user-owned wallets are outstanding acceptance checks. The project has not undergone an independent security audit or received a STON.fi grant award.
 
-From this project directory, after creating the empty repository under your GitHub account:
+## Verification
 
-```sh
-git status
-git remote add origin https://github.com/Theophilus20/branchline.git
-git push -u origin main
-```
+Run `npm test` for protocol, settlement, support, and research checks. Run `npm run check:live` for read-only integration checks against public services when network access is available. For production acceptance, verify wallet connection, quote review, wallet signatures, settlement evidence, payment reconciliation, and support email on the intended domain with controlled amounts.
 
-If `origin` already exists, inspect it with `git remote -v` and use `git remote set-url origin https://github.com/Theophilus20/branchline.git` before pushing. GitHub prompts you to authenticate through your Git credential manager or CLI. Never paste an API key into GitHub source files.
+## Contributing and security
 
-For Vercel, import `Theophilus20/branchline`, use the repository root, and keep `vercel.json` settings. The build runs `npm run build:vercel` with Node 24. Add the environment variables described above to the Vercel project before testing AI and support email. Review the policy pages against your actual company details and data practices.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request. Report vulnerabilities through a private GitHub security advisory as described in [SECURITY.md](SECURITY.md). Never include API keys, wallet recovery phrases, signatures, or customer data in issues or commits.
+
+## License
+
+Copyright © 2026 Theophilus20. Released under the [MIT License](LICENSE). Third-party packages and the STON.fi widget retain their respective licenses and terms.

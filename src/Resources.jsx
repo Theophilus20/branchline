@@ -211,14 +211,19 @@ export function Support() {
         body: JSON.stringify({ ...JSON.parse(fields), id: attempt.current.id, turnstileToken: verification }),
       });
       const result = await response.json();
-      if (!response.ok || !result.sent)
-        throw new Error(result.error || "We couldn't send your request. Please try again.");
+      if (!response.ok || !result.sent) {
+        if (response.status === 503)
+          throw new Error("Email support is being set up. Please try again later.");
+        if (response.status === 403)
+          throw new Error("We couldn't verify this request. Reload the page and try again.");
+        throw new Error("We couldn't send your request. Please try again later.");
+      }
       setSubmitted(true);
       B("");
       setEmail("");
       attempt.current = null;
-    } catch {
-      setError("We couldn't complete your request. Please try again later.");
+    } catch (error) {
+      setError(error.message || "We couldn't complete your request. Please try again later.");
     } finally {
       setPending(false);
       if (siteKey && widget.current && window.turnstile) window.turnstile.reset(widget.current);

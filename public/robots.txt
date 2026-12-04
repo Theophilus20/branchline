@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /api/
-Sitemap: https://branchline.online/sitemap.xml
+Sitemap: https://www.branchline.online/sitemap.xml

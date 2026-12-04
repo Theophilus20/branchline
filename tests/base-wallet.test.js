@@ -12,7 +12,9 @@ test("wallet picker detects multiple providers and uses the chosen Base account"
  function makeWallet(name){return {info:{name,uuid:name,rdns:name},provider:{request:async({method})=>{calls.push([name,method]);return method==='eth_chainId'?'0x2105':['0x1234']},on(){}}}}
  const wallets=[makeWallet('First'),makeWallet('Second')];
  bus.addEventListener('eip6963:requestProvider',()=>wallets.forEach(detail=>bus.dispatchEvent(new CustomEvent('eip6963:announceProvider',{detail}))));
- const {chooseBase,activeBase}=await import('../src/baseProvider.js');
+ const {chooseBase,activeBase,canSignOrders}=await import('../src/baseProvider.js');
+ assert.equal(canSignOrders({session:{namespaces:{eip155:{methods:['eth_sendTransaction']}}}}),false);
+ assert.equal(canSignOrders({session:{namespaces:{eip155:{methods:['eth_sendTransaction','eth_signTypedData_v4']}}}}),true);
  assert.equal(await chooseBase(),'0x1234');
  assert.equal(await activeBase(),wallets[1].provider);
  assert.deepEqual(calls.map(c=>c[0]),Array(calls.length).fill('Second'));

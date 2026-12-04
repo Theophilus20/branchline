@@ -579,6 +579,7 @@
   padding: 0;
 }
 .support-fields .btn { justify-self: start; }
+.supportPrivacyNote { margin: -5px 0 8px; color: var(--muted); font-size: .82rem; line-height: 1.5; }
 .footlegal { display: flex; flex-wrap: wrap; gap: .85rem; font-size: .875rem; }
 .footbase { flex-wrap: wrap; }
 .legal-page { max-width: 52rem; margin: 0 auto; }

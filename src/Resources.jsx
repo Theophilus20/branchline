@@ -235,7 +235,7 @@ export function Support() {
     <section className="panel deskpanel resource">
       <MessagesSquare />
       <h2>Contact the team</h2>
-      <p>Tell us where you got stuck. We’ll email a confirmation and follow up at the address you provide.</p>
+      <p>Need more help? Send us a message and we’ll reply by email.</p>
       <form onSubmit={submit}>
         <fieldset disabled={pending} className="support-fields">
           <label>
@@ -252,8 +252,9 @@ export function Support() {
           <label>
             How can we help?
             <textarea required maxLength={1800} value={body} onChange={(e) => B(e.target.value)}
-              placeholder="Describe what happened. Keep private keys and recovery phrases private." />
+              placeholder="Tell us what you need help with. Include a transaction hash or error message if relevant." />
           </label>
+          <p className="supportPrivacyNote">For your security, do not include recovery phrases or private keys.</p>
           {siteKey && <div ref={challenge} aria-label="Security check" />}
           <button className="btn primary"><Send />{pending ? "Sending…" : "Send request"}</button>
         </fieldset>

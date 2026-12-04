@@ -21,10 +21,11 @@ import {
   evidenceSummary,
 } from "./research.js";
 import { AIAnswer, AIOutput, useAssistant } from "./assistant.jsx";
+import { translate } from "./preferences.js";
 function money(v) {
   return v == null || !Number.isFinite(Number(v))
-    ? "Unavailable"
-    : new Intl.NumberFormat("en-US", {
+    ? translate("Unavailable")
+    : new Intl.NumberFormat(document.documentElement.lang, {
         style: "currency",
         currency: "USD",
         notation: "compact",
@@ -55,7 +56,14 @@ const labels = {
   symbol: "Symbol",
 };
 const formatted = (value, options) =>
-  value == null ? "—" : new Intl.NumberFormat(undefined, options).format(value);
+  value == null ? "—" : new Intl.NumberFormat(document.documentElement.lang, options).format(value);
+const findingText = (finding) => {
+  const match = /^The (\d+) returned holder accounts represent ([\d.]+)% of reported supply\. Exchanges and pools may represent many users\.$/.exec(finding);
+  return match
+    ? translate("The {count} returned holder accounts represent {percent}% of reported supply. Exchanges and pools may represent many users.")
+      .replace("{count}", match[1]).replace("{percent}", match[2])
+    : translate(finding);
+};
 
 function SignalReport({ summary, metrics, refresh }) {
   const hasPrice = metrics?.priceUSD != null && Number.isFinite(Number(metrics.priceUSD));
@@ -66,7 +74,7 @@ function SignalReport({ summary, metrics, refresh }) {
         <div>
           <h3>Source coverage</h3>
           <p aria-live="polite">{summary.complete
-            ? summary.verified + " of " + summary.dimensions.length + " evidence areas measured"
+            ? translate("{verified} of {total} evidence areas measured").replace("{verified}", summary.verified).replace("{total}", summary.dimensions.length)
             : "Collecting source evidence…"}</p>
           <div className="coverageTrack" aria-hidden="true">
             {summary.dimensions.map((item) => <span key={item.name} data-filled={item.measured} />)}
@@ -76,7 +84,7 @@ function SignalReport({ summary, metrics, refresh }) {
           <summary>View evidence checklist</summary>
           <ul>
             {summary.dimensions.map(({ name, measured }) =>
-              <li key={name}>{name} · {measured ? "Measured" : "Incomplete"}</li>
+              <li key={name}>{translate(name)} · {measured ? "Measured" : "Incomplete"}</li>
             )}
           </ul>
         </details>
@@ -90,7 +98,7 @@ function SignalReport({ summary, metrics, refresh }) {
           <div><dt>Token price</dt><dd>{hasPrice ? formatted(Number(metrics.priceUSD), {
             style: "currency", currency: "USD", maximumSignificantDigits: 5,
           }) : "—"}</dd></div>
-          <div><dt>Pool age</dt><dd>{summary.age == null ? "—" : summary.age === 0 ? "Under 1 day" : formatted(summary.age) + " days"}</dd></div>
+          <div><dt>Pool age</dt><dd>{summary.age == null ? "—" : summary.age === 0 ? translate("Under 1 day") : translate("{count} days").replace("{count}", formatted(summary.age))}</dd></div>
           <div><dt>24h volume / liquidity</dt><dd>{summary.turnover == null ? "—" : formatted(summary.turnover, { maximumFractionDigits: 2 }) + "×"}</dd></div>
           <div><dt>Sampled share of supply</dt><dd>{formatted(summary.concentration == null ? null : summary.concentration / 100, {
             style: "percent", maximumFractionDigits: 2,
@@ -100,7 +108,7 @@ function SignalReport({ summary, metrics, refresh }) {
           <strong>24h trade activity</strong>
           {summary.trades == null ? <p>Trade counts unavailable.</p> :
             <>
-              <div className="tradeLabels"><span>{formatted(summary.buys)} buys</span><span>{formatted(summary.sells)} sells</span></div>
+              <div className="tradeLabels"><span>{translate("{count} buys").replace("{count}", formatted(summary.buys))}</span><span>{translate("{count} sells").replace("{count}", formatted(summary.sells))}</span></div>
               {summary.buyShare !== null && <div className="tradeBar" aria-hidden="true"><i style={{ width: summary.buyShare + "%" }} /></div>}
             </>
           }
@@ -367,7 +375,7 @@ export default function Research({ children }) {
               <section className="holdingFindings">
                 <h3>Risks and evidence gaps</h3>
                 {considerations.length > 0 && (
-                  <ul>{considerations.map((finding) => <li key={finding}>{finding}</li>)}</ul>
+                  <ul>{considerations.map((finding) => <li key={finding}>{findingText(finding)}</li>)}</ul>
                 )}
                 <p>{complete
                   ? "These checks cover the selected pool and public token data. Contract permissions, actual ownership and the ability to exit can require additional verification."
@@ -455,26 +463,14 @@ export default function Research({ children }) {
               <section className="brief">
                 <small>Market analysis</small>
                 <h3>Research summary</h3>
-                <p>
-                  Interpret the available evidence, liquidity risks and
-                  unanswered questions.
-                </p>
-                <button
-                  className="btn primary"
-                  onClick={summarize}
-                  disabled={
-                    !complete || !checks.some((c) => c.facts) || ai.busy
-                  }
-                >
-                  Write summary
-                </button>
+                <p>Interpret the available evidence, liquidity risks and unanswered questions.</p>
+                <div className="briefActions">
+                  {!ai.busy ? <button className="btn primary" onClick={summarize}
+                    disabled={!complete || !checks.some((c) => c.facts)}>Write summary</button>
+                    : <button className="btn briefStop" onClick={ai.stop}>Stop response</button>}
+                </div>
                 {ai.busy ? (
-                  <>
-                    <button className="btn" onClick={ai.stop}>
-                      Stop
-                    </button>
-                    <AIOutput ai={ai} />
-                  </>
+                  <AIOutput ai={ai} />
                 ) : (
                   <div className="aiText"><AIAnswer text={note || ai.error} /></div>
                 )}

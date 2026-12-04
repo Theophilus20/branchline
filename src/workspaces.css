@@ -502,6 +502,24 @@
 .brief h3 {
   margin: 6px 0;
 }
+.briefActions {
+  display: flex;
+  align-items: center;
+  margin: 22px 0 20px;
+}
+.briefActions .btn {
+  min-height: 48px;
+  width: auto;
+  max-width: 100%;
+  padding: 12px 22px;
+}
+.briefStop {
+  color: light-dark(#30324a, #f6f6ff);
+  background: light-dark(#fff, #383b60);
+  border: 1px solid light-dark(#b8bbd9, #777baf);
+  box-shadow: 0 4px 0 light-dark(#d1d3e9, #252742);
+}
+.briefStop:hover { transform: translateY(-2px); }
 @keyframes radarSpin {
   to {
     transform: rotate(360deg);

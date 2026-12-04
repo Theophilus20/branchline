@@ -151,8 +151,8 @@ export function Help() {
           <div className="chatTranscript" ref={transcript} role="log" aria-live="polite" aria-relevant="additions text">
             {!history.length && <div className="chatWelcome">
               <span className="chatWelcomeIcon"><MessageSquare /></span>
-              <h3>What can we help with?</h3>
-              <p>Ask a question or choose a common topic. Share only public details—never a wallet recovery phrase.</p>
+              <h3>How can we help you today?</h3>
+              <p>Choose a topic below or ask a question. Please do not share recovery phrases or private keys.</p>
               <div className="chatSuggestions">
                 {["Why is my payment pending?", "How do I resume a treasury run?", "How can I verify LP credit?"].map((s) => (
                   <button key={s} type="button" onClick={() => ask(s)}>{s}<span aria-hidden="true">↗</span></button>
@@ -182,7 +182,7 @@ export function Help() {
               value={q} onChange={(e) => Q(e.target.value)} placeholder="Type your question…"
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(q); } }} />
               <button className="chatSend" aria-label="Send message" disabled={ai.busy || !q.trim()}><ArrowUp /></button></div>
-            <div className="chatComposerFoot"><span>AI answers may be incomplete. Check the related guide.</span>{ai.busy && <button type="button" onClick={ai.stop}>Stop response</button>}</div>
+            <div className="chatComposerFoot"><span>For more help, contact our team below.</span>{ai.busy && <button type="button" onClick={ai.stop}>Stop response</button>}</div>
           </form>
         </section>
         <aside className="helpAside">

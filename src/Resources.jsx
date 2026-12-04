@@ -158,10 +158,45 @@ export function Support() {
     [submitted, setSubmitted] = useState(false),
     [error, setError] = useState("");
   const attempt = React.useRef(null);
+  const challenge = React.useRef(null);
+  const widget = React.useRef(null);
+  const [verification, setVerification] = useState("");
+  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
+
+  useEffect(() => {
+    if (!siteKey) return;
+    let active = true;
+    const render = () => {
+      if (!active || !challenge.current || !window.turnstile || widget.current) return;
+      widget.current = window.turnstile.render(challenge.current, {
+        sitekey: siteKey,
+        theme: "auto",
+        callback: setVerification,
+        "expired-callback": () => setVerification(""),
+        "error-callback": () => setVerification(""),
+      });
+    };
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.onload = render;
+    document.head.appendChild(script);
+    render();
+    return () => {
+      active = false;
+      if (widget.current && window.turnstile) window.turnstile.remove(widget.current);
+      widget.current = null;
+      script.remove();
+    };
+  }, [siteKey]);
 
   async function submit(e) {
     e.preventDefault();
     if (pending || !body.trim()) return;
+    if (siteKey && !verification) {
+      setError("Please complete the security check before sending.");
+      return;
+    }
     setPending(true);
     setError("");
     setSubmitted(false);
@@ -173,7 +208,7 @@ export function Support() {
       const response = await fetch("/api/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...JSON.parse(fields), id: attempt.current.id }),
+        body: JSON.stringify({ ...JSON.parse(fields), id: attempt.current.id, turnstileToken: verification }),
       });
       const result = await response.json();
       if (!response.ok || !result.sent)
@@ -186,6 +221,8 @@ export function Support() {
       setError("We couldn't complete your request. Please try again later.");
     } finally {
       setPending(false);
+      if (siteKey && widget.current && window.turnstile) window.turnstile.reset(widget.current);
+      setVerification("");
     }
   }
 
@@ -212,6 +249,7 @@ export function Support() {
             <textarea required maxLength={1800} value={body} onChange={(e) => B(e.target.value)}
               placeholder="Describe what happened. Keep private keys and recovery phrases private." />
           </label>
+          {siteKey && <div ref={challenge} aria-label="Security check" />}
           <button className="btn primary"><Send />{pending ? "Sending…" : "Send request"}</button>
         </fieldset>
       </form>

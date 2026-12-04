@@ -34,8 +34,27 @@ test("support acknowledges the visitor before notifying the team", async () => {
     env.SUPPORT_TEAM_EMAIL,
   ]);
   assert.doesNotMatch(sent[0].text, /My payment/);
+  assert.match(sent[0].html, /We’re on it/);
+  assert.match(sent[1].html, /My payment is pending/);
   assert.equal(sent[1].reply_to, payload.email);
-  assert.equal(sent[1].text, payload.message);
+  assert.match(sent[1].text, /My payment is pending\./);
+});
+
+test("support verifies Cloudflare challenge before sending email", async () => {
+  const calls = [];
+  const guarded = { ...env, TURNSTILE_SECRET_KEY: "secret" };
+  const send = async (url, options) => {
+    calls.push(url);
+    if (url.includes("siteverify")) {
+      assert.equal(new URLSearchParams(options.body).get("response"), "proof");
+      return Response.json({ success: true });
+    }
+    return new Response(null, { status: 200 });
+  };
+  assert.equal((await support(request(), guarded, send)).status, 403);
+  assert.deepEqual(calls, []);
+  assert.equal((await support(request({ data: { ...payload, turnstileToken: "proof" } }), guarded, send)).status, 200);
+  assert.equal(calls.length, 3);
 });
 
 test("support reuses distinct delivery keys when team delivery needs retry", async () => {

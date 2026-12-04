@@ -2,7 +2,7 @@
 
 Branchline brings payment requests, TON trading, STON.fi liquidity, wallet research, and treasury planning into one workspace. It supports TON wallet payments and Base USDC settlement into TON USD₮ through Omniston. Sellers can share a payment link and verify matching on-chain receipts, including partial payments.
 
-The public application is available at https://branchline-studio.supportivehazelnut.chatgpt.site.
+The production domain is [branchline.online](https://branchline.online). Point it to your Vercel deployment before enabling live integrations.
 
 ## Product
 
@@ -43,13 +43,24 @@ Add server environment variables in Vercel project settings. Keep secret values 
 | `RESEND_API_KEY` | Enables support email delivery. Set this as a server secret. |
 | `SUPPORT_FROM_EMAIL` | Sender address on a verified Resend domain. |
 | `SUPPORT_TEAM_EMAIL` | Monitored address that receives support requests. |
-| `BRANCHLINE_ORIGIN` | Optional canonical HTTPS origin for manifest generation. |
+| `TURNSTILE_SECRET_KEY` | Cloudflare Turnstile secret used to verify support form submissions on the server. |
+| `VITE_TURNSTILE_SITE_KEY` | Public Cloudflare Turnstile site key used to render the support form challenge. |
+| `BRANCHLINE_ORIGIN` | Canonical HTTPS origin for the wallet manifest; use `https://branchline.online`. |
 
-Support sends an acknowledgment to the visitor's email, then sends the request to the team with the visitor as Reply-To. Confirm both emails on the deployed domain. AI and support email depend on their respective environment variables. Set usage limits for the owner-managed API keys.
+Support sends a branded HTML acknowledgment to the visitor, then sends the request to the team with the visitor as Reply-To. Resend also receives plain-text alternatives for both messages. Verify `branchline.online` in Resend, add its DNS records, and use a sender such as `Branchline Support <support@branchline.online>` for `SUPPORT_FROM_EMAIL`. Set `SUPPORT_TEAM_EMAIL` to an inbox you actually monitor; Resend sends mail but does not supply a team mailbox. Test both deliveries on the production domain. Configure both Turnstile keys together for the `branchline.online` hostname; the server verifies each challenge with Cloudflare before sending any email. AI and support email depend on their respective environment variables. Set usage limits for the owner-managed API keys.
 
 For Base WalletConnect QR pairing, enter the public Reown project ID in `public/wallet-config.json` and allow the production domain in Reown. The project ID is public configuration. TON Connect also needs the production manifest and icon to be publicly reachable.
 
-Set official X, Instagram, and Telegram links in `public/contact.json`. Review the Privacy Policy and Terms & Conditions against your operating entity, retention practices, and jurisdiction before using them as final legal notices.
+Official X, Instagram, and Telegram links are in `public/contact.json`. Review the Privacy Policy and Terms & Conditions against your operating entity, retention practices, and jurisdiction before using them as final legal notices.
+
+## Domain and Google Search Console
+
+1. Add `branchline.online` to your Vercel project and follow Vercel's displayed DNS instructions. Choose `https://branchline.online` as the primary domain and redirect alternate hosts to it.
+2. Set `BRANCHLINE_ORIGIN=https://branchline.online` in Vercel. Add `branchline.online` to the approved domains in Reown when you create its project ID. Confirm `/tonconnect-manifest.json`, `/icon.png`, `/robots.txt`, and `/sitemap.xml` load publicly.
+3. Add a **Domain property** for `branchline.online` in Google Search Console. Copy Google's TXT verification value into your DNS provider, then click Verify in Search Console. This covers the domain and its subdomains.
+4. Submit `https://branchline.online/sitemap.xml` under **Sitemaps**. Use **URL Inspection** to request indexing of the home page and key guides after deployment. Check **Pages** for crawling errors. Indexing timing and ranking are controlled by Google.
+
+The site includes a sitemap, robots.txt, canonical URLs, page descriptions, social preview metadata, and structured application data. Product workspaces use hash navigation, so the sitemap lists only crawlable page paths. Recheck live metadata and links after your domain is active. Add a Search Console HTML tag only if you choose URL-prefix verification; the recommended Domain property uses DNS TXT verification.
 
 ## How it works
 

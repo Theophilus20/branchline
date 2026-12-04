@@ -782,6 +782,20 @@ export default function Desk() {
         }[page]
       : tab;
     document.title = translate(title) + " · Branchline";
+    const path = standalone ? `/${page}/` : "/";
+    const canonical = `https://branchline.online${path}`;
+    document.querySelector('link[rel="canonical"]')?.setAttribute("href", canonical);
+    document.querySelector('meta[property="og:url"]')?.setAttribute("content", canonical);
+    document.querySelector('meta[property="og:title"]')?.setAttribute("content", document.title);
+    const descriptions = {
+      docs: "Learn how to use Branchline payments, TON wallets, swaps, liquidity, research, and treasury tools.",
+      support: "Find Branchline help articles or contact the support team by email.",
+      privacy: "Read how Branchline handles support requests, wallet data, preferences, and AI interactions.",
+      terms: "Read the terms for using Branchline's payments, research, and TON liquidity tools.",
+    };
+    const description = descriptions[page] || "Create crypto payment links, explore TON markets, and manage STON.fi liquidity with Branchline.";
+    document.querySelector('meta[name="description"]')?.setAttribute("content", description);
+    document.querySelector('meta[property="og:description"]')?.setAttribute("content", description);
   }, [hash, page, prefs, standalone, tab]);
   let inv, invalid;
   if (hash.startsWith("#pay?") || hash.startsWith("#request?"))

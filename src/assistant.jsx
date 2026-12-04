@@ -79,8 +79,8 @@ export function useAssistant() {
 }
 export function AIOutput({ ai }) {
   return (
-    <div className="aiText" role="status">
-      <AIAnswer text={ai.output || "Connecting to the model…"} />
+    <div className="aiText" role="status" aria-label={ai.output ? undefined : "Preparing an answer"}>
+      {ai.output ? <AIAnswer text={ai.output} /> : <span className="chatTyping" aria-hidden="true"><i /><i /><i /></span>}
     </div>
   );
 }

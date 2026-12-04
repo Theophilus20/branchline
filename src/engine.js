@@ -15,6 +15,12 @@ export const defaults = {
   deadline: "20",
   fee: "1",
 };
+export function withFundingAmount(plan, amount) {
+  const next = { ...plan, amount };
+  if (/^\d+(?:\.\d+)?$/.test(amount) && Number(amount) > 0 &&
+      Number(plan.fee) > Number(amount)) next.fee = amount;
+  return next;
+}
 export function units(value, precision = 6) {
   if (!/^\d{1,15}(\.\d+)?$/.test(String(value)))
     throw Error("Enter a positive decimal amount.");

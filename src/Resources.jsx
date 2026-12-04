@@ -13,7 +13,7 @@ import {
   Layers3,
   ShieldCheck,
 } from "lucide-react";
-import { compile, sourceFor, defaults, display } from "./engine.js";
+import { compile, sourceFor, defaults, display, withFundingAmount } from "./engine.js";
 import { priceRun } from "./runtime.js";
 import { get, put, saveEvent } from "./store.js";
 const contactDefaults = { X: "", Instagram: "", Telegram: "", support: "" };
@@ -271,11 +271,11 @@ export function Treasury({ onReview, onQuote }) {
     [error, E] = useState("");
   useEffect(() => {
     get("draft", "current").then((v) => {
-      if (v) P(v);
+      if (v) P(withFundingAmount(v, v.amount));
     });
   }, []);
   const field = (k, v) => {
-    P({ ...p, [k]: v });
+    P(k === "amount" ? withFundingAmount(p, v) : { ...p, [k]: v });
     R(null);
     E("");
   };

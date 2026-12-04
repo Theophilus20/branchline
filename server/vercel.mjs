@@ -13,7 +13,10 @@ export function vercelHandler(handler) {
     if (req.headers.origin) headers.set("origin", req.headers.origin);
     if (req.headers["x-vercel-forwarded-for"])
       headers.set("cf-connecting-ip", req.headers["x-vercel-forwarded-for"]);
-    const request = new Request(new URL(req.url, deploymentOrigin(req)), {
+    // API origin checks must use the hostname that received the request.
+    // BRANCHLINE_ORIGIN is for canonical wallet metadata, not a browser's current host.
+    const requestOrigin = new URL("https://" + (req.headers.host || process.env.VERCEL_URL)).origin;
+    const request = new Request(new URL(req.url, requestOrigin), {
       method: req.method,
       headers,
       body: req.method === "POST"

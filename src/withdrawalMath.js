@@ -19,3 +19,27 @@ export function withdrawalAmounts(balance, percent, pool, usdtWallet, ptonWallet
     ptonEstimate: String(burn * ptonReserve / supply),
   };
 }
+
+export function withdrawalPayouts(poolNodes, { owner, router, recipientJetton, routerJetton, routerPton }) {
+  const succeeded = (tx) => tx.success && !tx.aborted && !tx.in_msg?.bounced;
+  const payouts = poolNodes.map(({ transaction }) => transaction);
+  const usd = payouts.find((tx) => succeeded(tx) &&
+    tx.account.address === recipientJetton &&
+    tx.in_msg?.source?.address === routerJetton &&
+    tx.in_msg.op_code === "0x178d4519" &&
+    BigInt(tx.in_msg.decoded_body?.amount || 0) > 0n);
+  const unwrap = poolNodes.find(({ transaction: tx }) => succeeded(tx) &&
+    tx.account.address === routerPton &&
+    tx.in_msg?.source?.address === router &&
+    tx.in_msg.op_code === "0x0f8a7ea5" &&
+    tx.in_msg.decoded_body?.destination === owner &&
+    BigInt(tx.in_msg.decoded_body?.amount || 0) > 0n);
+  const native = unwrap?.children?.map(({ transaction }) => transaction).find((tx) =>
+    succeeded(tx) && tx.account.address === owner &&
+    tx.in_msg?.source?.address === routerPton &&
+    BigInt(tx.in_msg.value || 0) >= BigInt(unwrap.transaction.in_msg.decoded_body.amount));
+  return usd && native ? {
+    usdtReceived: String(usd.in_msg.decoded_body.amount),
+    tonReceived: String(native.in_msg.value),
+  } : null;
+}

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Address } from "@ton/ton";
 import { DEX } from "@ston-fi/sdk";
-import { withdrawalAmounts } from "../src/withdrawalMath.js";
+import { withdrawalAmounts, withdrawalPayouts } from "../src/withdrawalMath.js";
 
 const address = (digit) => Address.parseRaw("0:" + digit.repeat(64));
 const usdt = address("1"), pton = address("2");
@@ -36,4 +36,29 @@ test("official STON.fi pool constructs an LP burn for the selected amount", asyn
   assert.equal(slice.loadUint(32), 0x595f07bc);
   assert.equal(slice.loadUintBig(64), 7n);
   assert.equal(slice.loadCoins(), 123n);
+});
+
+test("withdrawal receipt requires both payouts and excludes TON gas refunds", () => {
+  const wallets = {
+    owner: "owner", router: "router", recipientJetton: "usdt-recipient",
+    routerJetton: "usdt-router", routerPton: "pton-router",
+  };
+  const message = (account, source, fields, children = []) => ({
+    transaction: { account: { address: account }, success: true,
+      in_msg: { source: { address: source }, ...fields } },
+    children,
+  });
+  const usd = message(wallets.recipientJetton, wallets.routerJetton, {
+    op_code: "0x178d4519", decoded_body: { amount: "1001" },
+  });
+  const ton = message(wallets.owner, wallets.routerPton, { value: "2000" });
+  const unwrap = message(wallets.routerPton, wallets.router, {
+    op_code: "0x0f8a7ea5", decoded_body: { destination: wallets.owner, amount: "2000" },
+  }, [ton]);
+  assert.deepEqual(withdrawalPayouts([usd, unwrap, ton], wallets), {
+    usdtReceived: "1001", tonReceived: "2000",
+  });
+  assert.equal(withdrawalPayouts([usd, ton], wallets), null);
+  ton.transaction.in_msg.value = "100";
+  assert.equal(withdrawalPayouts([usd, unwrap, ton], wallets), null);
 });

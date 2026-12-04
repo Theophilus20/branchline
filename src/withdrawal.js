@@ -4,7 +4,7 @@ import { ASSETS } from "./engine.js";
 import { ton, formattedTon } from "./wallet.js";
 import { tonApi } from "./evidence.js";
 import { tonReadAdapter } from "./tonRpc.js";
-import { withdrawalAmounts } from "./withdrawalMath.js";
+import { withdrawalAmounts, withdrawalPayouts } from "./withdrawalMath.js";
 
 const addr = (value) => Address.parse(value);
 const same = (a, b) => addr(a).equals(addr(b));
@@ -90,19 +90,49 @@ export async function sendWithdrawal(quote, beforeWallet) {
   const current = await readLiquidityPosition(quote.owner, quote.percent);
   if (!current || current.lpBalance !== quote.lpBalance || current.burn !== quote.burn)
     throw Error("Your LP balance changed. Refresh the withdrawal estimate.");
+  const state = await rpc().getContractState(addr(quote.lpWallet));
+  if (!state.lastTransaction || !same(await connectedTonAddress(), quote.owner))
+    throw Error("Check the TON wallet connection and refresh the withdrawal.");
   if (Date.now() + 5000 >= quote.expires)
     throw Error("Withdrawal estimate expired. Refresh the position.");
-  await beforeWallet?.();
+  await beforeWallet?.(state.lastTransaction.lt);
   const result = await ui.sendTransaction({
     validUntil: Math.floor(quote.expires / 1000),
     network: "-239",
-    from: ui.account.address,
+    from: addr(quote.owner).toRawString(),
     messages: [quote.message],
   });
   return Cell.fromBase64(result.boc).hash().toString("hex");
 }
 
 const flat = (node) => [node, ...(node.children || []).flatMap(flat)];
+const succeeded = (tx) => tx.success && !tx.aborted && !tx.in_msg?.bounced;
+const op = (tx, opcode, id) => tx.in_msg?.op_code === opcode &&
+  String(tx.in_msg?.decoded_body?.query_id) === id;
+const isBurn = (tx, quote) => tx.account.address === addr(quote.lpWallet).toRawString() &&
+  op(tx, "0x595f07bc", quote.queryId) &&
+  String(tx.in_msg.decoded_body?.amount) === quote.burn;
+
+export async function recoverWithdrawal(pending) {
+  const { quote, baselineLt, messageHash } = pending;
+  const address = addr(quote.lpWallet);
+  if (!same(await connectedTonAddress(), quote.owner))
+    throw Error("Connect the original TON wallet to recover this withdrawal.");
+  const history = await tonApi("blockchain/accounts/" + address.toRawString() + "/transactions?limit=50");
+  const burn = history.transactions.find((tx) => isBurn(tx, quote));
+  if (burn) {
+    if (burn.aborted && !burn.success) return { status: "failed" };
+    return { status: "found", hash: burn.hash };
+  }
+  if (Date.now() < quote.expires + 10 * 60 * 1000)
+    throw Error("Wait ten minutes after the wallet request expires, then check again.");
+  const state = await rpc().getContractState(address);
+  if (!messageHash && baselineLt && state.lastTransaction?.lt === baselineLt &&
+      Number(state.timestampt) * 1000 > quote.expires + 5 * 60 * 1000)
+    return { status: "expired" };
+  throw Error("The transfer could not be reconciled. Check the original wallet history for its transaction hash.");
+}
+
 export async function verifyWithdrawal(quote, messageHash) {
   if (!/^[0-9a-f]{64}$/i.test(messageHash))
     throw Error("Enter the 64-character TON transaction hash.");
@@ -115,23 +145,36 @@ export async function verifyWithdrawal(quote, messageHash) {
   }
   const trace = await tonApi("traces/" + transactionHash);
   const nodes = flat(trace);
-  const wallet = addr(quote.lpWallet).toRawString();
-  const pool = addr(ASSETS.pool).toRawString();
-  if (nodes.some((n) => n.emulated) ||
-      !nodes.some((n) => n.transaction.hash === transactionHash || n.transaction.in_msg?.hash === messageHash) ||
-      !nodes.some(({ transaction: t }) =>
-        t.account.address === wallet && t.success && !t.aborted &&
-        t.in_msg?.op_code === "0x595f07bc" &&
-        String(t.in_msg.decoded_body?.query_id) === quote.queryId &&
-        String(t.in_msg.decoded_body?.amount) === quote.burn) ||
-      !nodes.some(({ transaction: t }) =>
-        t.account.address === pool && t.success && !t.aborted &&
-        t.in_msg?.op_code === "0x297437cf" &&
-        String(t.in_msg.decoded_body?.query_id) === quote.queryId))
-    throw Error("Waiting for a confirmed withdrawal from the expected LP wallet.");
-  const remaining = await readLiquidityPosition(quote.owner);
-  if (BigInt(remaining?.lpBalance || 0) > BigInt(quote.lpBalance) - BigInt(quote.burn))
-    throw Error("The LP balance has not updated yet. Check again shortly.");
-  return { hash: transactionHash, messageHash, burn: quote.burn,
-    balanceAfter: remaining?.lpBalance || "0", at: Date.now() };
+  const burn = nodes.find(({ transaction }) => isBurn(transaction, quote) && succeeded(transaction));
+  const pool = burn && flat(burn).find(({ transaction: tx }) =>
+    tx.account.address === addr(ASSETS.pool).toRawString() && succeeded(tx) &&
+    op(tx, "0x297437cf", quote.queryId));
+  if (nodes.some((n) => n.emulated) || !pool ||
+      !nodes.some((n) => n.transaction.hash === transactionHash || n.transaction.in_msg?.hash === messageHash))
+    throw Error("Waiting for a confirmed burn from the expected LP wallet.");
+
+  const client = rpc();
+  const owner = addr(quote.owner);
+  const router = addr(ASSETS.router);
+  const usdt = client.open(JettonMaster.create(addr(ASSETS.usdt)));
+  const pton = client.open(JettonMaster.create(addr(ASSETS.pton)));
+  const [recipientJetton, routerJetton, routerPton] = await Promise.all([
+    usdt.getWalletAddress(owner), usdt.getWalletAddress(router), pton.getWalletAddress(router),
+  ]);
+  const payouts = withdrawalPayouts(flat(pool), {
+    owner: owner.toRawString(),
+    router: router.toRawString(),
+    recipientJetton: recipientJetton.toRawString(),
+    routerJetton: routerJetton.toRawString(),
+    routerPton: routerPton.toRawString(),
+  });
+  if (!payouts)
+    throw Error("The LP burn is confirmed. Waiting for both USD₮ and TON payouts in the receiving wallet.");
+  return {
+    hash: transactionHash,
+    messageHash,
+    burn: quote.burn,
+    ...payouts,
+    at: Date.now(),
+  };
 }

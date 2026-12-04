@@ -20,7 +20,7 @@ function withinLimit(identity) {
   }
   return ++v.count <= 6;
 }
-export async function assistant(request, env) {
+export async function assistant(request, env, controls = {}) {
   if (request.method !== "POST") return json({ error: "Use POST." }, 405);
   if (request.headers.get("Origin") !== new URL(request.url).origin)
     return json({ error: "Use the Branchline workspace." }, 403);
@@ -50,13 +50,15 @@ export async function assistant(request, env) {
     data.question.length > 1600
   )
     return json({ error: "Enter a shorter question." }, 400);
-  if (
-    !withinLimit(
-      request.headers.get("cf-connecting-ip") ||
-        request.headers.get("oai-authenticated-user-id") ||
-        "shared",
-    )
-  )
+  let allowed;
+  try {
+    allowed = controls.allow
+      ? await controls.allow()
+      : withinLimit(request.headers.get("cf-connecting-ip") || "shared");
+  } catch {
+    return json({ error: "AI request protection is temporarily unavailable." }, 503);
+  }
+  if (!allowed)
     return json(
       {
         error:

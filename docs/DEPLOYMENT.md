@@ -15,9 +15,13 @@ Add these environment variables in the Vercel project settings. Store secret val
 | `SUPPORT_TEAM_EMAIL` | Monitored team inbox. |
 | `TURNSTILE_SECRET_KEY` | Server-side Cloudflare Turnstile verification. |
 | `VITE_TURNSTILE_SITE_KEY` | Public Turnstile site key for the support form. |
+| `ABUSE_REDIS_URL` | Upstash Redis HTTPS REST URL shared by the Vercel functions. |
+| `ABUSE_REDIS_TOKEN` | Upstash Redis REST token with permission to update counters. Keep it secret. |
 | `BRANCHLINE_ORIGIN` | Canonical HTTPS origin for the TON Connect manifest; use `https://www.branchline.online` for the current deployment. |
 
-Configure Resend to send from a verified domain. Support requests generate an acknowledgment for the visitor and a separate message for the team. Resend sends email; a monitored inbox is still required. Configure both Turnstile keys together for the public hostname. Set usage limits on owner-managed API keys.
+Configure Resend to send from a verified domain. Support requests generate an acknowledgment for the visitor and a separate message for the team. Resend sends email; a monitored inbox is still required. Configure both Turnstile keys together for the public hostname. Set a spending limit on the OpenRouter key in OpenRouter before deployment. Configure both Redis variables before deploying the updated application. The public assistant and support endpoints return an unavailable response if shared request protection is missing. Support also requires Turnstile verification and checks that the verified hostname matches the request hostname. Preview deployments need their own allowed hostname and matching Turnstile keys if you use the form there.
+
+Vercel enforces frame protection and serves a stricter Content Security Policy in report-only mode. Review browser console violations on the deployed domain while connecting TON and Base wallets, opening support, and loading research before enforcing the stricter policy. Test a small TON liquidity withdrawal and compare the two payouts with the wallet history.
 
 The public Reown project ID belongs in `public/wallet-config.json`; it is not a secret. Allow both `branchline.online` and `www.branchline.online` in Reown. WalletConnect Verify compares the page origin with the application metadata automatically; the current Reown dashboard has no separate manual DNS verification step. If a wallet reports an unknown origin, inspect the actual browser URL, connection metadata, and wallet request before proceeding.
 

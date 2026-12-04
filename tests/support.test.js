@@ -76,3 +76,22 @@ test("support rejects invalid requests and reports unavailable configuration", a
   const data = { ...payload, email: "one@example.com,two@example.com" };
   assert.equal((await support(request({ data }), env, send)).status, 400);
 });
+
+test("public support fails closed before sending mail", async () => {
+  const send = () => assert.fail("No email should be sent");
+  const controls = { requireTurnstile: true, allow: async () => true };
+  const guarded = { ...env, TURNSTILE_SECRET_KEY: "secret" };
+  assert.equal((await support(request(), env, send, controls)).status, 503);
+  assert.equal((await support(request(), guarded, send, {
+    ...controls, allow: async () => false,
+  })).status, 429);
+  assert.equal((await support(request(), guarded, send, {
+    ...controls, allow: async () => { throw Error("Unavailable"); },
+  })).status, 503);
+  const proof = request({ data: { ...payload, turnstileToken: "proof" } });
+  const wrongHost = async (url) => {
+    assert.match(url, /siteverify/);
+    return Response.json({ success: true, hostname: "other.example" });
+  };
+  assert.equal((await support(proof, guarded, wrongHost, controls)).status, 403);
+});

@@ -9,12 +9,13 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
 })[char]);
 const emailFrame = (eyebrow, title, content) => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#f5f5f8;font-family:Arial,Helvetica,sans-serif;color:#20212b"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:40px 16px;background:#f5f5f8"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fff;border:1px solid #e3e3e9;border-radius:18px;overflow:hidden"><tr><td style="background:#4851ec;padding:25px 32px;color:#fff;font-size:22px;font-weight:800;letter-spacing:-.5px">Branchline</td></tr><tr><td style="padding:36px 32px 42px"><p style="margin:0 0 12px;color:#6366f1;font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:700">${eyebrow}</p><h1 style="margin:0 0 20px;font-size:28px;line-height:1.2;letter-spacing:-1px">${title}</h1>${content}</td></tr></table><p style="font-size:12px;line-height:1.6;color:#737584;max-width:520px;margin:20px 0">Branchline · Payments and liquidity on TON<br>Never share wallet recovery phrases or private keys by email.</p></td></tr></table></body></html>`;
 
-export async function support(request, env, send = fetch) {
+export async function support(request, env, send = fetch, controls = {}) {
   if (request.method !== "POST") return json({}, 405);
   if (request.headers.get("origin") !== new URL(request.url).origin)
     return json({}, 403);
   const { RESEND_API_KEY, SUPPORT_FROM_EMAIL, SUPPORT_TEAM_EMAIL, TURNSTILE_SECRET_KEY } = env;
-  if (!RESEND_API_KEY || !SUPPORT_FROM_EMAIL || !SUPPORT_TEAM_EMAIL)
+  if (!RESEND_API_KEY || !SUPPORT_FROM_EMAIL || !SUPPORT_TEAM_EMAIL ||
+      (controls.requireTurnstile && !TURNSTILE_SECRET_KEY))
     return json({}, 503);
 
   let data;
@@ -32,6 +33,14 @@ export async function support(request, env, send = fetch) {
     !topics.has(topic) || typeof message !== "string" || !message.trim() || message.length > 1800
   ) return json({}, 400);
 
+  if (controls.allow) {
+    try {
+      if (!(await controls.allow())) return json({}, 429);
+    } catch {
+      return json({}, 503);
+    }
+  }
+
   if (TURNSTILE_SECRET_KEY) {
     if (typeof turnstileToken !== "string" || !turnstileToken || turnstileToken.length > 2048)
       return json({}, 403);
@@ -42,19 +51,23 @@ export async function support(request, env, send = fetch) {
       const check = await send("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
         method: "POST", body: form, signal: AbortSignal.timeout(8000),
       });
-      if (!check.ok || !(await check.json()).success) return json({}, 403);
+      const result = check.ok && await check.json();
+      if (!result?.success || (controls.requireTurnstile &&
+          result.hostname !== new URL(request.url).hostname)) return json({}, 403);
     } catch {
       return json({}, 502);
     }
   }
 
-  const now = Date.now();
-  for (const [key, limit] of limits) if (limit.until <= now) limits.delete(key);
-  const key = request.headers.get("cf-connecting-ip") || "shared";
-  const limit = limits.get(key) || { count: 0, until: now + 600000 };
-  if (limit.count >= 5) return json({}, 429);
-  limit.count++;
-  limits.set(key, limit);
+  if (!controls.allow) {
+    const now = Date.now();
+    for (const [key, limit] of limits) if (limit.until <= now) limits.delete(key);
+    const key = request.headers.get("cf-connecting-ip") || "shared";
+    const limit = limits.get(key) || { count: 0, until: now + 600000 };
+    if (limit.count >= 5) return json({}, 429);
+    limit.count++;
+    limits.set(key, limit);
+  }
 
   const reference = "BL-" + id.split("-")[0].toUpperCase();
   const deliver = async (stage, mail) => {

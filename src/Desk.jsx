@@ -767,19 +767,26 @@ function WithdrawLiquidity() {
         <p>Amounts are estimates from current pool reserves. They may change before the transaction settles. The attached TON is not the final network fee.</p>
         <button className="btn primary" disabled={busy || Date.now() >= quote.expires} onClick={() => job(async () => {
           const api = await import("./withdrawal.js");
-          const draft = { quote, messageHash: "" };
+          const existing = await get("draft", "lp-withdraw-active");
+          if (existing) {
+            Pending(existing);
+            Hash(existing.messageHash || "");
+            throw Error("Resolve the saved withdrawal before approving another.");
+          }
+          let draft;
           try {
-            const messageHash = await api.sendWithdrawal(quote, async () => {
+            const messageHash = await api.sendWithdrawal(quote, async (baselineLt) => {
+              draft = { quote, baselineLt, messageHash: "" };
               await put("draft", "lp-withdraw-active", draft);
               Pending(draft);
             });
-            const next = { quote, messageHash };
+            const next = { ...draft, messageHash };
             await put("draft", "lp-withdraw-active", next);
             Pending(next);
             Hash(messageHash);
             Quote(null);
           } catch (e) {
-            if (/user rejects|user rejected|declined|cancelled/i.test(e.message)) {
+            if (draft && (e.name === "UserRejectsError" || e.code === 300)) {
               await put("draft", "lp-withdraw-active", null);
               Pending(null);
             }
@@ -788,23 +795,46 @@ function WithdrawLiquidity() {
         })}>Approve withdrawal in wallet</button>
       </>}
       {pending && <>
-        <p>Withdrawal request pending. Check its on-chain result before starting another withdrawal.</p>
+        <p>Withdrawal request pending. Find the request on TON or enter its transaction hash.</p>
+        <button className="btn" disabled={busy} onClick={() => job(async () => {
+          const saved = await get("draft", "lp-withdraw-active");
+          if (saved?.quote.queryId !== pending.quote.queryId)
+            throw Error("The saved withdrawal changed. Reopen Liquidity.");
+          const api = await import("./withdrawal.js");
+          const result = await api.recoverWithdrawal(saved);
+          if (result.status === "found") {
+            Hash(result.hash);
+            return;
+          }
+          await put("draft", "lp-withdraw-active", null);
+          Pending(null);
+          Hash("");
+          Quote(null);
+          Position(null);
+          Checked(false);
+          ErrorText(result.status === "failed" ? "The burn failed on TON. Refresh your position." :
+            "The request expired with no burn recorded. Refresh your position.");
+        })}>Find or recover withdrawal</button>
         <label>Message or transaction hash
           <input value={hash} onChange={(e) => Hash(e.target.value.trim())} placeholder="64-character TON hash" />
         </label>
         <button className="btn" disabled={busy || !hash} onClick={() => job(async () => {
           const api = await import("./withdrawal.js");
-          const verified = await api.verifyWithdrawal(pending.quote, hash);
+          const saved = await get("draft", "lp-withdraw-active");
+          if (saved?.quote.queryId !== pending.quote.queryId)
+            throw Error("The saved withdrawal changed. Reopen Liquidity.");
+          const verified = await api.verifyWithdrawal(saved.quote, hash);
           await put("draft", "lp-withdraw-receipt", verified);
           await put("draft", "lp-withdraw-active", null);
           Receipt(verified);
           Pending(null);
           Hash("");
-          Position(await api.readLiquidityPosition(pending.quote.owner));
-          Checked(true);
+          Quote(null);
+          Position(null);
+          Checked(false);
         })}>Verify withdrawal</button>
       </>}
-      {receipt && <p>Last verified withdrawal · {receipt.hash.slice(0, 12)}…</p>}
+      {receipt && <p>{receipt.usdtReceived && receipt.tonReceived ? "Payouts verified" : "Previous burn receipt"} · {receipt.hash.slice(0, 12)}…</p>}
       <div className="deskrow">
         <div>
           <b>Return assets to Base</b>

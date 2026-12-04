@@ -839,9 +839,6 @@ export default function Desk() {
           </a>
           <div className="top-right">
             <Settings />
-            <a href="/#research" className="navres">
-              Research
-            </a>
             <a href="/docs/" className="navres">
               Docs
             </a>

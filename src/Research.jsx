@@ -20,7 +20,7 @@ import {
   holdingNotes,
   evidenceSummary,
 } from "./research.js";
-import { AIOutput, useAssistant } from "./assistant.jsx";
+import { AIAnswer, AIOutput, useAssistant } from "./assistant.jsx";
 function money(v) {
   return v == null || !Number.isFinite(Number(v))
     ? "Unavailable"
@@ -476,7 +476,7 @@ export default function Research({ children }) {
                     <AIOutput ai={ai} />
                   </>
                 ) : (
-                  <p className="aiText">{note || ai.error}</p>
+                  <div className="aiText"><AIAnswer text={note || ai.error} /></div>
                 )}
               </section>
             </>

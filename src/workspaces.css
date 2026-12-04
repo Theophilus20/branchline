@@ -187,9 +187,16 @@
   font-size: 0.875rem;
 }
 .aiText {
-  white-space: pre-wrap;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
+.aiText > :first-child { margin-top: 0; }
+.aiText > :last-child { margin-bottom: 0; }
+.aiText p { margin: 0 0 0.85em; }
+.aiText h2, .aiText h3 { font-size: 1rem; margin: 1.15em 0 0.4em; }
+.aiText ul, .aiText ol { padding-left: 1.4em; margin: 0.35em 0 0.9em; }
+.aiText li + li { margin-top: 0.35em; }
+.aiText a { text-decoration: underline; text-underline-offset: 3px; }
 .allocationHero:before,
 .signalHero {
   background:

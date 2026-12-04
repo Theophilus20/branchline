@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
 export function useAssistant() {
   const [busy, B] = useState(false),
     [output, O] = useState(""),
@@ -32,29 +33,36 @@ export function useAssistant() {
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let pending = "",
         content = "",
-        doneSignal = false;
+        doneSignal = false,
+        finishReason = "";
+      const consume = (line) => {
+        if (!line.startsWith("data:")) return;
+        const raw = line.slice(5).trim();
+        if (!raw) return;
+        if (raw === "[DONE]") {
+          doneSignal = true;
+          return;
+        }
+        const chunk = JSON.parse(raw);
+        if (chunk.error) throw Error("The model interrupted its response. Please retry.");
+        const choice = chunk.choices?.[0];
+        finishReason = choice?.finish_reason || finishReason;
+        content += choice?.delta?.content || "";
+        if (ref.current === ctrl) O(content);
+      };
       while (!doneSignal) {
         const { value, done } = await reader.read();
         pending += value || "";
         const lines = pending.split(/\r?\n/);
         pending = lines.pop();
-        for (const line of lines) {
-          if (!line.startsWith("data:")) continue;
-          const raw = line.slice(5).trim();
-          if (raw === "[DONE]") {
-            doneSignal = true;
-            break;
-          }
-          const chunk = JSON.parse(raw);
-          if (chunk.error)
-            throw Error("The model interrupted its response. Please retry.");
-          content += chunk.choices?.[0]?.delta?.content || "";
-          if (ref.current === ctrl) O(content);
-        }
+        for (const line of lines) { consume(line); if (doneSignal) break; }
         if (done) break;
       }
-      if (!doneSignal || !content.trim())
-        throw Error("The model returned an incomplete answer. Please retry.");
+      if (!doneSignal && pending.trim()) consume(pending);
+      if (!content.trim())
+        throw Error("The model did not return a visible answer. Please retry or choose another model.");
+      if (finishReason === "length" || (!doneSignal && !finishReason))
+        content += "\n\n*This answer stopped early. Check the source evidence and try again for a complete summary.*";
       return content;
     } catch (e) {
       if (ref.current === ctrl)
@@ -72,7 +80,16 @@ export function useAssistant() {
 export function AIOutput({ ai }) {
   return (
     <div className="aiText" role="status">
-      {ai.output || "Connecting to the model…"}
+      <AIAnswer text={ai.output || "Connecting to the model…"} />
     </div>
   );
+}
+export function AIAnswer({ text }) {
+  return <ReactMarkdown
+    components={{
+      a: ({ href, children }) => href?.startsWith("https://")
+        ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+        : <span>{children}</span>,
+    }}
+  >{text || ""}</ReactMarkdown>;
 }

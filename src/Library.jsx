@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { guides, searchGuides } from "./handbook.js";
 import { Support as CaseForm } from "./Resources.jsx";
-import { AIOutput, useAssistant } from "./assistant.jsx";
+import { AIAnswer, AIOutput, useAssistant } from "./assistant.jsx";
 import { translate, usePrefs } from "./preferences.js";
 function findGuides(query) {
   const q = query.toLocaleLowerCase().trim();
@@ -141,9 +141,8 @@ export function Help() {
           <MessageSquare />
           <h2>Ask Branchline</h2>
           <p>
-            Ask about a payment, wallet connection or treasury run. AI-enabled
-            your question is shared with our AI service. Share only public
-            details.
+            Ask about a payment, wallet connection or treasury run. Your question
+            is sent to our AI service. Share only public details.
           </p>
           {!history.length && (
             <div className="suggestions">
@@ -162,7 +161,7 @@ export function Help() {
             <article className="exchange" key={i}>
               <strong>{turn.question}</strong>
               {turn.answer ? (
-                <p className="aiText">{turn.answer}</p>
+                <div className="aiText"><AIAnswer text={turn.answer} /></div>
               ) : i === history.length - 1 && ai.busy ? (
                 <AIOutput ai={ai} />
               ) : (

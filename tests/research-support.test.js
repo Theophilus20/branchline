@@ -57,6 +57,8 @@ test("configured assistant uses selected model and streams through the response"
     { OPENROUTER_API_KEY: "fixture", OPENROUTER_MODEL: "owner/selection" },
   );
   assert.equal(sent.model, "owner/selection");
+  assert.equal(sent.reasoning.effort, "low");
+  assert.ok(sent.max_tokens >= 1800);
   assert.match(sent.messages[1].content, /Track partial payments/);
   assert.match(response.headers.get("content-type"), /event-stream/);
   assert.match(await response.text(), /DONE/);

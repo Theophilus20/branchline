@@ -1,4 +1,5 @@
 import { verifyCredit, tonApi } from "./evidence.js";
+import { tonReadAdapter } from "./tonRpc.js";
 import { watchRun } from "./runtime.js";
 import { validatePayload } from "./payload.js";
 import { ASSETS, checkQuote, split, display } from "./engine";
@@ -329,6 +330,7 @@ export async function prepareLP(r) {
   ]);
   const client = new TonClient({
     endpoint: "https://toncenter.com/api/v2/jsonRPC",
+    httpAdapter: tonReadAdapter,
   });
   const router = client.open(DEX.v2_2.Router.CPI.create(ASSETS.router));
   const queryId = String(

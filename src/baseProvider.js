@@ -1,7 +1,33 @@
 import { translate } from "./preferences.js";
 
 const discovered = new Map();
-let selected, session, connection, accountChange;
+let selected, session, connection, accountChange, disconnectHandler;
+function clearBase(provider) {
+  if (selected !== provider) return;
+  provider.removeListener?.("accountsChanged", accountChange);
+  provider.removeListener?.("disconnect", disconnectHandler);
+  provider.removeListener?.("session_delete", disconnectHandler);
+  selected = undefined;
+  sessionStorage.removeItem("base-provider");
+  window.dispatchEvent(new CustomEvent("branchline:base-account", { detail: "" }));
+}
+async function syncBase() {
+  const provider = selected;
+  if (!provider) return;
+  if (provider === session && !session.connected) return clearBase(provider);
+  try {
+    const accounts = await provider.request({ method: "eth_accounts" });
+    if (provider !== selected) return;
+    if (!accounts?.[0]) clearBase(provider);
+    else accountChange(accounts);
+  } catch {
+    if (provider === session && !session.connected) clearBase(provider);
+  }
+}
+window.addEventListener("focus", syncBase);
+document.addEventListener?.("visibilitychange", () => {
+  if (!document.hidden) syncBase();
+});
 export const canSignOrders = (provider) =>
   provider?.session?.namespaces?.eip155?.methods?.includes("eth_signTypedData_v4") === true;
 window.addEventListener("eip6963:announceProvider", ({ detail }) => {
@@ -28,12 +54,19 @@ function wallets() {
 }
 function select(p) {
   selected?.removeListener?.("accountsChanged", accountChange);
+  selected?.removeListener?.("disconnect", disconnectHandler);
+  selected?.removeListener?.("session_delete", disconnectHandler);
   selected = p;
-  accountChange = (a) =>
+  disconnectHandler = () => clearBase(p);
+  accountChange = (a) => {
+    if (!a?.[0]) return clearBase(p);
     window.dispatchEvent(
-      new CustomEvent("branchline:base-account", { detail: a?.[0] || "" }),
+      new CustomEvent("branchline:base-account", { detail: a[0] }),
     );
+  };
   p.on?.("accountsChanged", accountChange);
+  p.on?.("disconnect", disconnectHandler);
+  p.on?.("session_delete", disconnectHandler);
   return p;
 }
 const pairId = async () => {
@@ -168,6 +201,7 @@ export async function chooseBase() {
   }
 }
 export async function activeBase() {
+  await syncBase();
   if (selected) return selected;
   const saved = sessionStorage.getItem("base-provider"),
     match = wallets().find((w) => w.id === saved);

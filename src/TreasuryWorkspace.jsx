@@ -6,7 +6,7 @@ import { Treasury } from "./Resources.jsx";
 import { ChevronRight, Download, History, LoaderCircle, X } from "lucide-react";
 
 import { sourceFor, display, ASSETS, digest } from "./engine";
-import { get, listRuns, saveEvent, exclusive } from "./store";
+import { get, listRuns, saveEvent, exclusive, remove, canClearQuote } from "./store";
 import { priceRun } from "./runtime";
 import { translate } from "./preferences.js";
 
@@ -84,6 +84,7 @@ export default function TreasuryWorkspace() {
     [base, Base] = useState(""),
     [ton, Ton] = useState(""),
     [evidenceHash, H] = useState("");
+  const [clearingQuotes, ClearingQuotes] = useState(false);
   const [now, Now] = useState(Date.now());
   useEffect(() => {
     if (modal !== "run") return;
@@ -93,6 +94,16 @@ export default function TreasuryWorkspace() {
   }, [modal]);
   const active = useRef(false);
   const load = async () => Runs((await listRuns()).filter((r) => !r.kind));
+  const quotedCount = runs.filter(canClearQuote).length;
+  async function clearQuotes() {
+    try {
+      const quotes = (await listRuns()).filter(canClearQuote);
+      await Promise.all(quotes.map((r) => remove("runs", r.id)));
+      if (run?.phase === "Simulated" && quotes.some((r) => r.id === run.id)) close();
+      ClearingQuotes(false);
+      await load();
+    } catch (e) { Err(e.message); }
+  }
   useEffect(() => {
     (async () => {
       await load();
@@ -387,6 +398,13 @@ export default function TreasuryWorkspace() {
           Reopen a quote to approve it, check settlement or download its
           receipt.
         </p>
+        {quotedCount > 0 && <div className="quoteCleanup">
+          {!clearingQuotes ?
+            <button className="btn" onClick={() => ClearingQuotes(true)}>Clear unused quotes</button> :
+            <><span>{translate("Remove {count} unsigned quotes from this device?").replace("{count}", quotedCount)}</span>
+              <button className="btn" onClick={() => ClearingQuotes(false)}>Cancel</button>
+              <button className="btn" onClick={clearQuotes}>Remove quotes</button></>}
+        </div>}
         {runs.length ? (
           runs.map((r) => (
             <button

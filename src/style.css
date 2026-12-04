@@ -796,6 +796,16 @@ main {
 .history-row:hover {
   background: light-dark(#f7f7f8,#17181e);
 }
+.quoteCleanup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.quoteCleanup .btn { min-height: 40px; }
 footer {
   margin: 28px 0 20px;
   display: flex;

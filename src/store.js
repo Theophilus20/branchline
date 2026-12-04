@@ -21,10 +21,15 @@ async function access(name, mode, fn) {
 export const get = (name, key) => access(name, "readonly", (s) => s.get(key));
 export const put = (name, key, value) =>
   access(name, "readwrite", (s) => s.put(value, key));
+export const remove = (name, key) =>
+  access(name, "readwrite", (s) => s.delete(key));
 export const listRuns = async () =>
   (await access("runs", "readonly", (s) => s.getAll())).sort(
     (a, b) => b.created - a.created,
   );
+export const canClearQuote = (run) =>
+  !run.kind && run.phase === "Simulated" && !run.approvalHash &&
+  !run.quoteId && !run.messageHash && !run.evidence;
 export async function saveEvent(run, phase, message, data = {}) {
   const updated = {
     ...run,
